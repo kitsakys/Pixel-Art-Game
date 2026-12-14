@@ -816,7 +816,7 @@ canvas,
 
 .segmented {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   background: var(--surface-2);
   padding: 4px;
