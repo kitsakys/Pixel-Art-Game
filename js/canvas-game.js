@@ -403,13 +403,9 @@ export class PixelColoringGame {
         soundEngine.playColorDone(this.settings.sound);
       }
       if (this.settings.autoNext) {
-        if (this.isPainting) {
-          this.pendingAutoNext = true;
-        } else {
-          const next = this._findFirstUncompletedColor();
-          if (next !== null) {
-            this.selectedColor = next;
-          }
+        const next = this._findFirstUncompletedColor();
+        if (next !== null) {
+          this.selectedColor = next;
         }
       }
     }
@@ -671,15 +667,7 @@ export class PixelColoringGame {
         this.isPainting = false;
         this.isPanning = false;
         this.lastPaintedCell = null;
-        if (this.pendingAutoNext) {
-          this.pendingAutoNext = false;
-          const next = this._findFirstUncompletedColor();
-          if (next !== null) {
-            this.selectedColor = next;
-            this.callbacks.onPaletteSync?.();
-            this.requestRender();
-          }
-        }
+        this.pendingAutoNext = false;
         this.flushPersist();
       }
     };

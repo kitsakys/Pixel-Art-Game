@@ -19,7 +19,7 @@ import {
 import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=42';
 import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=42';
 import { imageToPixelArt } from './quantizer.js?v=29';
-import { PixelColoringGame } from './canvas-game.js?v=42';
+import { PixelColoringGame } from './canvas-game.js?v=44';
 
 const MONTHS_RU = [
   'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
