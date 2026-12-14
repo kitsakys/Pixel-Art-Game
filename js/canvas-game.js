@@ -472,9 +472,6 @@ export class PixelColoringGame {
 
   _bindEvents() {
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    // Prevent native mobile touch scrolling/pull-to-refresh from interrupting painting
-    this.canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-    this.canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -526,11 +523,16 @@ export class PixelColoringGame {
         return;
       }
 
-      // Touch state machine (mobile Pixel Art standard):
-      // - Swipe (>12px before 210ms) => 1-finger Pan
-      // - Short tap (<=12px, <210ms) => Paint tapped cell
-      // - Hold 210ms (within 12px jitter tolerance) => Lock into continuous Paint mode (canvas stays still!)
-      if (e.pointerType === 'touch') {
+      // Touch state machine:
+      // - Swipe (>18px before 180ms) => 1-finger Pan
+      // - Short tap (<=18px, <180ms) => Paint tapped cell
+      // - Hold 180ms (within 18px thumb-landing tolerance) => Lock into continuous Paint mode
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        if (e.isPrimary && this.pointers.size > 1) {
+          // Recover cleanly if a previous touch lost its pointerup/cancel
+          this.pointers.clear();
+          this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
         if (!cell) {
           this.isPanning = true;
           this.lastPointer = { x: e.clientX, y: e.clientY };
@@ -552,7 +554,7 @@ export class PixelColoringGame {
           this.pulseUntil = performance.now() + 340;
           this._fillSingleCell(pending.cell.r, pending.cell.c, true);
           this.requestRender();
-        }, 210);
+        }, 180);
         return;
       }
 
@@ -595,8 +597,8 @@ export class PixelColoringGame {
       if (this.touchPending && e.pointerId === this.touchPending.pointerId) {
         const dx = e.clientX - this.touchPending.x;
         const dy = e.clientY - this.touchPending.y;
-        // 12 CSS px slop so natural fingertip jitter while holding does not cancel hold-to-paint
-        if (dx * dx + dy * dy > 144) {
+        // 18 CSS px slop so natural thumb landing/jitter while holding does not cancel hold-to-paint
+        if (dx * dx + dy * dy > 324) {
           clearHoldTimer();
           this.lastPointer = { x: this.touchPending.x, y: this.touchPending.y };
           this.touchPending = null;
@@ -673,6 +675,7 @@ export class PixelColoringGame {
 
     this.canvas.addEventListener('pointerup', endPointer);
     this.canvas.addEventListener('pointercancel', endPointer);
+    this.canvas.addEventListener('lostpointercapture', endPointer);
     window.addEventListener('resize', () => this.requestRender());
   }
 
