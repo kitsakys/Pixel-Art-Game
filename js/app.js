@@ -16,7 +16,7 @@ import {
   loadSeenNewArts,
   markArtSeen,
 } from './storage.js?v=32';
-import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=39';
+import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=40';
 import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=39';
 import { imageToPixelArt } from './quantizer.js?v=29';
 import { PixelColoringGame } from './canvas-game.js?v=38';
