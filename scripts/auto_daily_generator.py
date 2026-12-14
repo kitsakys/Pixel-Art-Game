@@ -506,10 +506,104 @@ def choose_target_size(target_date: dt.date, is_landscape: bool, explicit_size: 
     return pool[target_date.toordinal() % len(pool)]
 
 
+CARDS_JS_PATH = os.path.join(ROOT, "js", "cards-art.js")
+LIBRARY_INBOX_DIR = os.path.join(ROOT, "library_inbox")
+LIBRARY_PROCESSED_DIR = os.path.join(LIBRARY_INBOX_DIR, "processed")
+
+LIBRARY_PROMPTS = [
+    ("Пушистый хомячок с семечкой", "Животные", 48, "cute kawaii hamster holding a sunflower seed, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Морская выдра с ракушкой", "Животные", 64, "cute kawaii sea otter holding a pastel shell, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Кролик с морковкой", "Животные", 48, "cute kawaii bunny hugging an orange carrot, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Сонный ленивец на ветке", "Животные", 96, "cute kawaii baby sloth hanging on a leafy branch, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Маленький утёнок в панамке", "Животные", 48, "cute kawaii yellow duckling wearing a pastel sun hat, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Тайяки с красной фасолью", "Еда", 48, "cute kawaii smiling fish-shaped taiyaki waffle pastry, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Матча-латте со льдом", "Еда", 64, "cute kawaii iced matcha green tea latte cup with smiling face, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Блины с кленовым сиропом", "Еда", 64, "cute kawaii stack of fluffy pancakes with butter and berries, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Онигири с нори", "Еда", 36, "cute kawaii smiling rice ball onigiri with seaweed wrap, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Яблочный пирог", "Еда", 96, "cute kawaii warm apple pie slice with vanilla ice cream scoop, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Бонсай в керамическом горшке", "Природа", 96, "cute kawaii miniature bonsai tree in blue ceramic pot, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Светлячок в стеклянной банке", "Природа", 64, "cute kawaii glowing glass jar with golden fireflies inside, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Подсолнух с улыбкой", "Природа", 48, "cute kawaii smiling sunflower in terracotta pot, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Лотос на воде", "Природа", 64, "cute kawaii pink lotus flower floating on lilypad, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Планета Сатурн с кольцами", "Космос", 64, "cute kawaii smiling pastel planet saturn with sparkles, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Инопланетянин в шлеме", "Космос", 48, "cute kawaii friendly mint alien waving in space helmet, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Луноход на кратере", "Космос", 96, "cute kawaii mini pixel art space rover with antenna and stars, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Виниловый проигрыватель", "Ретро", 96, "cute kawaii pastel pink retro vinyl record player turntable, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Аудиокассета 90-х", "Ретро", 48, "cute kawaii pastel retro cassette tape with smiling label, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Мини-телевизор с ушками", "Ретро", 64, "cute kawaii pastel retro CRT television with bunny ears antenna, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Пиксельный тостер", "Ретро", 48, "cute kawaii pastel mint retro toaster with two smiling toast slices, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Звёздочка-мечтатель", "Эмодзи", 36, "cute kawaii golden smiling star wearing tiny headphones, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Радужное сердечко", "Эмодзи", 36, "cute kawaii pastel rainbow pixel heart with tiny wings, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Сонный полумесяц", "Эмодзи", 48, "cute kawaii sleepy crescent moon wearing nightcap, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Магический компас", "Узоры", 64, "cute kawaii ornate golden and turquoise magic pixel compass, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Ловец снов с перьями", "Узоры", 96, "cute kawaii pastel dreamcatcher with feathers and beads, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+    ("Кристальный фонарик", "Узоры", 64, "cute kawaii glowing crystal lantern with magical sparkles, 16-bit pixel art sticker, crisp dark outline, centered, solid pure white #FFFFFF background, no text", False),
+]
+
+
+def load_library_cards():
+    if not os.path.exists(CARDS_JS_PATH):
+        return []
+    with open(CARDS_JS_PATH, "r", encoding="utf-8") as f:
+        text = f.read().strip()
+    prefix = "export const CARDS_ARTWORKS ="
+    if not text.startswith(prefix):
+        raise ValueError("Unexpected cards-art.js format")
+    return json.loads(text[len(prefix):].strip().rstrip(";"))
+
+
+def save_library_cards(items):
+    with open(CARDS_JS_PATH, "w", encoding="utf-8") as f:
+        f.write("export const CARDS_ARTWORKS = ")
+        json.dump(items, f, ensure_ascii=False)
+        f.write(";\n")
+
+
+def bump_cache_busters():
+    import re
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d%H%M")
+    targets = [
+        os.path.join(ROOT, "index.html"),
+        os.path.join(ROOT, "js", "app.js"),
+        os.path.join(ROOT, "js", "library.js"),
+        os.path.join(ROOT, "js", "generators.js"),
+    ]
+    for path in targets:
+        if not os.path.exists(path):
+            continue
+        with open(path, "r", encoding="utf-8") as f:
+            content = f.read()
+        updated = re.sub(r"(\.(?:js|css)\?v=)[A-Za-z0-9_-]+", rf"\g<1>{stamp}", content)
+        if updated != content:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(updated)
+
+
+def pop_library_inbox_image():
+    if not os.path.isdir(LIBRARY_INBOX_DIR):
+        return None, None
+    exts = (".png", ".jpg", ".jpeg", ".webp")
+    files = sorted(
+        f for f in os.listdir(LIBRARY_INBOX_DIR)
+        if f.lower().endswith(exts) and os.path.isfile(os.path.join(LIBRARY_INBOX_DIR, f))
+    )
+    if not files:
+        return None, None
+    fname = files[0]
+    fpath = os.path.join(LIBRARY_INBOX_DIR, fname)
+    img = Image.open(fpath)
+    img.load()
+    os.makedirs(LIBRARY_PROCESSED_DIR, exist_ok=True)
+    shutil.move(fpath, os.path.join(LIBRARY_PROCESSED_DIR, fname))
+    title = os.path.splitext(fname)[0].replace("_", " ").replace("-", " ").strip()[:32] or "Новый арт"
+    return img, title
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Auto-generate daily Pixel Art stickers and landscapes.")
+    parser = argparse.ArgumentParser(description="Auto-generate daily and library Pixel Art stickers/scenes.")
     parser.add_argument("--days", "--batch", dest="days", type=int, default=1, help="Number of days starting today to check/generate.")
-    parser.add_argument("--size", type=int, default=None, help="Optional fixed pixel grid size (default: auto-cycle 32/48/64 for stickers, 128/200 for landscapes).")
+    parser.add_argument("--library", type=int, default=0, help="Number of new library artworks to auto-generate (e.g. 6 per day).")
+    parser.add_argument("--size", type=int, default=None, help="Optional fixed pixel grid size.")
     args = parser.parse_args()
 
     os.makedirs(INBOX_DIR, exist_ok=True)
@@ -519,7 +613,8 @@ def main():
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
 
     today = dt.date.today()
-    added = 0
+    added_daily = 0
+    added_library = 0
 
     for offset in range(max(1, args.days)):
         target_date = today + dt.timedelta(days=offset)
@@ -563,13 +658,71 @@ def main():
         stickers.append(art)
         existing_dates.add(date_key)
         used_titles.add(title.strip().lower())
-        added += 1
+        added_daily += 1
 
-    if added > 0:
+    if added_daily > 0:
         save_daily_stickers(stickers)
-        print(f"[auto_daily] Saved {added} new daily artwork(s) to daily-stickers.js.")
+        print(f"[auto_daily] Saved {added_daily} new daily artwork(s) to daily-stickers.js.")
     else:
         print("[auto_daily] Nothing to write; daily-stickers.js unchanged.")
+
+    if args.library > 0:
+        cards = load_library_cards()
+        used_lib_titles = {c.get("title", "").strip().lower() for c in cards if c.get("title")}
+        used_lib_ids = {c.get("id") for c in cards if c.get("id")}
+        new_lib_items = []
+        candidates = [p for p in LIBRARY_PROMPTS if p[0].strip().lower() not in used_lib_titles]
+
+        for idx in range(args.library):
+            img = None
+            title = ""
+            cat = "Узоры"
+            size = 64
+            is_land = False
+
+            if api_key and idx < len(candidates):
+                title, cat, size, prompt, is_land = candidates[idx]
+                print(f"[auto_library] Generating ({cat}, {size}x{size}) via Gemini API: {title}")
+                img = generate_via_gemini_api(prompt, api_key)
+
+            if img is None:
+                inbox_img, inbox_title = pop_library_inbox_image()
+                if inbox_img is not None:
+                    img = inbox_img
+                    title = inbox_title
+                    size = args.size or 64
+
+            if img is None:
+                break
+
+            art_id = f"auto_lib_{today.strftime('%Y%m%d')}_{idx + 1}"
+            while art_id in used_lib_ids:
+                art_id += "_x"
+            art = quantize_image_to_art(
+                img,
+                art_id=art_id,
+                title=title,
+                category=cat,
+                date_key="",
+                target_size=args.size or size,
+                is_landscape=is_land,
+            )
+            art.pop("dateKey", None)
+            art["isNew"] = True
+            new_lib_items.append(art)
+            used_lib_ids.add(art_id)
+            used_lib_titles.add(title.strip().lower())
+            added_library += 1
+
+        if new_lib_items:
+            save_library_cards(new_lib_items + cards)
+            print(f"[auto_library] Added {added_library} new artwork(s) to cards-art.js.")
+        else:
+            print("[auto_library] No API key / library_inbox images; cards-art.js unchanged.")
+
+    if added_daily > 0 or added_library > 0:
+        bump_cache_busters()
+        print("[auto_daily] Bumped ?v= cache busters.")
 
 
 if __name__ == "__main__":

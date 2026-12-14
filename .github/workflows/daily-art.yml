@@ -27,18 +27,18 @@ jobs:
       - name: Install dependencies
         run: pip install pillow numpy
 
-      - name: Generate today's daily artwork
+      - name: Generate today's daily & library artworks
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python scripts/auto_daily_generator.py --days 1
+        run: python scripts/auto_daily_generator.py --days 1 --library 6
 
-      - name: Commit updated daily-stickers.js if changed
+      - name: Commit updated artworks if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet js/daily-stickers.js; then
-            git add js/daily-stickers.js
-            git commit -m "chore: auto-generate daily pixel art"
+          if ! git diff --quiet js/daily-stickers.js js/cards-art.js index.html; then
+            git add js/daily-stickers.js js/cards-art.js index.html js/app.js js/library.js js/generators.js
+            git commit -m "chore: auto-generate daily and library pixel art"
             git push
           fi
 

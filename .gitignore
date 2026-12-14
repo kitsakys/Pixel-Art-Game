@@ -5,6 +5,7 @@ assets_clean/
 assets_pixelfood_cache/
 assets_twemoji_cache/
 daily_inbox/
+library_inbox/
 __pycache__/
 *.pyc
 
