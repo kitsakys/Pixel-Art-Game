@@ -15,7 +15,7 @@ import {
   saveUnlockedAchievements,
 } from './storage.js?v=21';
 import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=22';
-import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=22';
+import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=26';
 import { imageToPixelArt } from './quantizer.js?v=21';
 import { PixelColoringGame } from './canvas-game.js?v=23';
 

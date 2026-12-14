@@ -1,7 +1,6 @@
 """
-Upgrade all 40 recent artworks (12 gem_*, 15 usr_*, 13 ed_*) to crisp 300x300 / 320x320
-using their original high-resolution source images (430px - 2048px), while keeping
-the 17 small pop_* (32x32 - 40x40) stickers intact.
+Upgrade all 44 artworks (12 gem_*, 15 usr_*, 17 pop_*) and 13 ed_* daily artworks
+to crisp 300x300 / 320x320 using their original high-resolution source images.
 """
 
 import json
@@ -71,6 +70,26 @@ EVERYDAY_META = [
     ("Gemini_Generated_Image_u4vieju4vieju4vi.png", "ed_polar_bear", "Белый мишка с подарком", 300, False),
     ("Gemini_Generated_Image_ubk0rsubk0rsubk0.png", "ed_snowy_owl", "Полярная сова в шарфе", 300, False),
     ("Gemini_Generated_Image_xoujucxoujucxouj.png", "ed_cozy_cat", "Котик у ёлочки с какао", 300, False),
+]
+
+POP_META = [
+    ("kawaii_mushroom_pixel_sticker_1797180055821.jpg", "pop_mushroom", "Весёлый грибочек", "Природа", 300, True),
+    ("kawaii_pixel_axolotl_sticker_1797180060024.jpg", "pop_axolotl", "Розовый аксолотль", "Животные", 300, True),
+    ("hot_chocolate_mug_pixel_sticker_v2_1797180075688.jpg", "pop_cocoa", "Кружка какао", "Еда", 300, True),
+    ("cute_green_dino_sticker_1797180091057.jpg", "pop_dino", "Зелёный динозаврик", "Животные", 300, True),
+    ("kawaii_wizard_owl_sticker_1797180092249.jpg", "pop_wizowl", "Сова-волшебница", "Животные", 300, True),
+    ("kawaii_honeybee_pixel_sticker_1797180092955.jpg", "pop_bee", "Пчёлка с мёдом", "Животные", 300, True),
+    ("kawaii_sleeping_red_fox_pixel_sticker_1797180093863.jpg", "pop_sleepfox", "Спящая лисичка", "Животные", 300, True),
+    ("kawaii_strawberry_shortcake_pixel_art_1797180096546.jpg", "pop_shortcake", "Клубничный тортик", "Еда", 300, True),
+    ("kawaii_strawberry_donut_pixel_sticker_clean_1797180118229.jpg", "pop_donut2", "Пончик с посыпкой", "Еда", 300, True),
+    ("orange_tabby_pixel_sticker_1797149597860.jpg", "pop_cat", "Рыжий котик", "Животные", 300, False),
+    ("shiba_inu_pixel_sticker_1797149598226.jpg", "pop_shiba", "Щенок Сиба-ину", "Животные", 300, False),
+    ("kawaii_sakura_bee_pixel_sticker_1797149627793.jpg", "pop_sakura", "Сакура и пчёлка", "Природа", 300, False),
+    ("kawaii_strawberry_boba_pixel_art_1797149597919.jpg", "pop_boba", "Клубничный бабл-ти", "Еда", 300, False),
+    ("astronaut_cat_pixel_sticker_1797149596293.jpg", "pop_astrocat", "Котик-космонавт", "Космос", 300, False),
+    ("pastel_pink_tamagotchi_sticker_v2_1797149613147.jpg", "pop_tamagotchi", "Тамагочи", "Ретро", 300, False),
+    ("pastel_rainbow_unicorn_pixel_sticker_1797149596816.jpg", "pop_unicorn", "Радужный единорог", "Эмодзи", 300, False),
+    ("pixel_art_golden_crown_sticker_1797149639583.jpg", "pop_crown", "Золотая корона", "Эмодзи", 300, False),
 ]
 
 
@@ -209,10 +228,6 @@ def convert_hq(path, art_id, title, category, target_n, max_colors=24, force_ful
 
 
 def main():
-    with open(CARDS_PATH, "r", encoding="utf-8") as f:
-        old_cards = json.loads(f.read().split("=", 1)[1].strip().rstrip(";"))
-
-    pop_cards = [c for c in old_cards if c["id"].startswith("pop_")]
     new_cards = []
 
     for path, art_id, title, cat, sz in GEM_META:
@@ -224,7 +239,12 @@ def main():
         print(f"Building {art_id} ({sz}x{sz})...")
         new_cards.append(convert_hq(path, art_id, title, cat, sz, max_colors=24, force_full_scene=full_scene))
 
-    new_cards.extend(pop_cards)
+    for fname, art_id, title, cat, sz, is_new in POP_META:
+        path = os.path.join(BRAIN_DIR, fname)
+        print(f"Building {art_id} ({sz}x{sz})...")
+        art = convert_hq(path, art_id, title, cat, sz, max_colors=24, force_full_scene=False)
+        art["isNew"] = is_new
+        new_cards.append(art)
 
     with open(CARDS_PATH, "w", encoding="utf-8") as f:
         f.write("export const CARDS_ARTWORKS = ")
