@@ -1,4 +1,4 @@
-import { soundEngine, triggerHaptic } from './audio.js?v=29';
+import { soundEngine, triggerHaptic } from './audio.js?v=38';
 import { getArtProgress, saveArtProgress, loadBoosters, consumeBooster } from './storage.js?v=29';
 
 export class PixelColoringGame {

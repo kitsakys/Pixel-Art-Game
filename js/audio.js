@@ -1,6 +1,10 @@
 class SoundEngine {
   constructor() {
     this.ctx = null;
+    this.masterOut = null;
+    this._lastPopMs = 0;
+    this._lastErrorMs = 0;
+    this._lastColorDoneMs = 0;
   }
 
   _ensureCtx() {
@@ -8,6 +12,15 @@ class SoundEngine {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-16, this.ctx.currentTime);
+        comp.knee.setValueAtTime(12, this.ctx.currentTime);
+        comp.ratio.setValueAtTime(8, this.ctx.currentTime);
+        const master = this.ctx.createGain();
+        master.gain.setValueAtTime(0.7, this.ctx.currentTime);
+        comp.connect(master);
+        master.connect(this.ctx.destination);
+        this.masterOut = comp;
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -18,8 +31,12 @@ class SoundEngine {
 
   playPop(enabled = true, pitchOffset = 0) {
     if (!enabled) return;
+    const nowMs = performance.now();
+    if (nowMs - this._lastPopMs < 55) return;
+    this._lastPopMs = nowMs;
+
     const ctx = this._ensureCtx();
-    if (!ctx) return;
+    if (!ctx || !this.masterOut) return;
 
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -30,19 +47,23 @@ class SoundEngine {
     osc.frequency.setValueAtTime(baseFreq, now);
     osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.06);
 
-    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.setValueAtTime(0.065, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterOut);
     osc.start(now);
     osc.stop(now + 0.08);
   }
 
   playError(enabled = true) {
     if (!enabled) return;
+    const nowMs = performance.now();
+    if (nowMs - this._lastErrorMs < 140) return;
+    this._lastErrorMs = nowMs;
+
     const ctx = this._ensureCtx();
-    if (!ctx) return;
+    if (!ctx || !this.masterOut) return;
 
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -51,19 +72,23 @@ class SoundEngine {
     osc.frequency.setValueAtTime(170, now);
     osc.frequency.linearRampToValueAtTime(125, now + 0.09);
 
-    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.setValueAtTime(0.06, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterOut);
     osc.start(now);
     osc.stop(now + 0.11);
   }
 
   playColorDone(enabled = true) {
     if (!enabled) return;
+    const nowMs = performance.now();
+    if (nowMs - this._lastColorDoneMs < 180) return;
+    this._lastColorDoneMs = nowMs;
+
     const ctx = this._ensureCtx();
-    if (!ctx) return;
+    if (!ctx || !this.masterOut) return;
 
     const notes = [523.25, 659.25, 783.99];
     notes.forEach((freq, idx) => {
@@ -72,10 +97,10 @@ class SoundEngine {
       const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.setValueAtTime(0.065, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterOut);
       osc.start(now);
       osc.stop(now + 0.17);
     });
@@ -84,7 +109,7 @@ class SoundEngine {
   playComplete(enabled = true) {
     if (!enabled) return;
     const ctx = this._ensureCtx();
-    if (!ctx) return;
+    if (!ctx || !this.masterOut) return;
 
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, idx) => {
@@ -93,10 +118,10 @@ class SoundEngine {
       const gain = ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.setValueAtTime(0.09, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterOut);
       osc.start(now);
       osc.stop(now + 0.34);
     });
