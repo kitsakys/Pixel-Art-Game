@@ -31,18 +31,10 @@ const MONTHS_GEN_RU = [
 
 let settings = loadSettings();
 let currentCategory = 'Все';
-let currentSizeFilter = 'all';
 let currentView = 'library';
 let uploadedImage = null;
 let selectedPreset = 'detailed';
 let timelapseTimer = null;
-
-const SIZE_FILTERS = [
-  { id: 'all', label: 'Все размеры' },
-  { id: 'small', label: 'Быстрые (до 32)' },
-  { id: 'medium', label: 'Средние (33–48)' },
-  { id: 'large', label: 'Крупные (64+)' },
-];
 
 const libraryArtworks = getLibraryArtworks();
 
@@ -54,7 +46,6 @@ const coloringScreen = document.getElementById('coloring-screen');
 const streakCountEl = document.getElementById('streak-count');
 
 const categoryBar = document.getElementById('category-bar');
-const sizeFilterBar = document.getElementById('size-filter-bar');
 const libraryGrid = document.getElementById('library-grid');
 const dailyHero = document.getElementById('daily-hero');
 const dailyMonthTitle = document.getElementById('daily-month-title');
@@ -310,38 +301,18 @@ function renderLibrary() {
     categoryBar.appendChild(btn);
   }
 
-  sizeFilterBar.innerHTML = '';
-  for (const sf of SIZE_FILTERS) {
-    const btn = document.createElement('button');
-    btn.className = `size-pill ${sf.id === currentSizeFilter ? 'active' : ''}`;
-    btn.textContent = sf.label;
-    btn.addEventListener('click', () => {
-      currentSizeFilter = sf.id;
-      renderLibrary();
-    });
-    sizeFilterBar.appendChild(btn);
-  }
-
   const allProgress = loadAllProgress();
-  const filtered = libraryArtworks.filter((art) => {
-    const catOk =
-      currentCategory === 'Все'
-        ? true
-        : currentCategory === 'Новые'
-          ? art.isNew
-          : art.category === currentCategory;
-    if (!catOk) return false;
-
-    const maxDim = Math.max(art.cols || art.size, art.rows || art.size);
-    if (currentSizeFilter === 'small') return maxDim <= 32;
-    if (currentSizeFilter === 'medium') return maxDim > 32 && maxDim <= 48;
-    if (currentSizeFilter === 'large') return maxDim >= 64;
-    return true;
-  });
+  const filtered = libraryArtworks.filter((art) =>
+    currentCategory === 'Все'
+      ? true
+      : currentCategory === 'Новые'
+        ? art.isNew
+        : art.category === currentCategory
+  );
 
   libraryGrid.innerHTML = '';
   if (filtered.length === 0) {
-    libraryGrid.innerHTML = '<div class="empty-state"><p>В этой комбинации категории и размера пока нет картинок.</p></div>';
+    libraryGrid.innerHTML = '<div class="empty-state"><p>В этой категории пока нет картинок.</p></div>';
     return;
   }
   for (const art of filtered) {
