@@ -448,25 +448,51 @@ def quantize_image_to_sticker(img: Image.Image, art_id: str, title: str, categor
 
 
 def generate_via_gemini_api(prompt: str, api_key: str) -> Image.Image | None:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key={api_key}"
-    payload = {
+    # 1. Try Imagen 3 predict endpoint
+    imagen_url = f"https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key={api_key}"
+    imagen_payload = {
         "instances": [{"prompt": prompt}],
         "parameters": {"sampleCount": 1, "aspectRatio": "1:1"},
     }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
     try:
+        req = urllib.request.Request(
+            imagen_url,
+            data=json.dumps(imagen_payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
         with urllib.request.urlopen(req, timeout=45) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         b64 = data["predictions"][0]["bytesBase64Encoded"]
         return Image.open(io.BytesIO(base64.b64decode(b64)))
     except Exception as exc:
-        print(f"[auto_daily] Gemini/Imagen API unavailable or failed: {exc}")
-        return None
+        print(f"[auto_daily] Imagen endpoint failed: {exc}")
+
+    # 2. Fallback to Gemini native image generation models
+    for model in ("gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"):
+        gem_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        gem_payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]},
+        }
+        try:
+            req = urllib.request.Request(
+                gem_url,
+                data=json.dumps(gem_payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            for cand in data.get("candidates", []):
+                for part in cand.get("content", {}).get("parts", []):
+                    inline = part.get("inlineData") or part.get("inline_data")
+                    if inline and inline.get("data"):
+                        return Image.open(io.BytesIO(base64.b64decode(inline["data"])))
+        except Exception as exc:
+            print(f"[auto_daily] {model} failed: {exc}")
+
+    return None
 
 
 def pop_inbox_image():
