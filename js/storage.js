@@ -6,13 +6,16 @@ const STORAGE_KEYS = {
   DAILY_REWARDS: 'pop_pixel_daily_rewards_v1',
   ACHIEVEMENTS: 'pop_pixel_achievements_v1',
   MILESTONES: 'pop_pixel_milestones_v1',
+  SEEN_NEW: 'pop_pixel_seen_new_v1',
 };
 
 let _progressCache = null;
+let _seenNewCache = null;
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key === STORAGE_KEYS.PROGRESS) _progressCache = null;
+    if (e.key === STORAGE_KEYS.SEEN_NEW) _seenNewCache = null;
   });
 }
 
@@ -246,4 +249,23 @@ export function formatDateKey(date) {
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+export function loadSeenNewArts() {
+  if (_seenNewCache) return _seenNewCache;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SEEN_NEW);
+    _seenNewCache = raw ? JSON.parse(raw) : {};
+  } catch {
+    _seenNewCache = {};
+  }
+  return _seenNewCache;
+}
+
+export function markArtSeen(artId) {
+  if (!artId) return;
+  const seen = loadSeenNewArts();
+  if (seen[artId]) return;
+  seen[artId] = true;
+  safeSetItem(STORAGE_KEYS.SEEN_NEW, JSON.stringify(seen));
 }

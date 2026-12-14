@@ -13,7 +13,9 @@ import {
   grantDailyCompletionReward,
   loadUnlockedAchievements,
   saveUnlockedAchievements,
-} from './storage.js?v=29';
+  loadSeenNewArts,
+  markArtSeen,
+} from './storage.js?v=32';
 import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=29';
 import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=31';
 import { imageToPixelArt } from './quantizer.js?v=29';
@@ -256,7 +258,7 @@ function getProgressPercent(art, progress) {
   return pct;
 }
 
-function createArtCard(art, progress) {
+function createArtCard(art, progress, seenMap = null) {
   const card = document.createElement('div');
   card.className = 'art-card';
   card.tabIndex = 0;
@@ -267,7 +269,8 @@ function createArtCard(art, progress) {
   renderArtworkThumbnail(canvas, art, progress);
   thumbWrap.appendChild(canvas);
 
-  if (art.isNew) {
+  const isSeen = (seenMap || loadSeenNewArts())[art.id];
+  if (art.isNew && !isSeen) {
     const badge = document.createElement('span');
     badge.className = 'card-badge';
     badge.textContent = 'NEW';
@@ -334,11 +337,12 @@ function renderLibrary() {
   }
 
   const allProgress = loadAllProgress();
+  const seenMap = loadSeenNewArts();
   const filtered = libraryArtworks.filter((art) =>
     currentCategory === 'Все'
       ? true
       : currentCategory === 'Новые'
-        ? art.isNew
+        ? art.isNew && !seenMap[art.id]
         : art.category === currentCategory
   );
 
@@ -360,7 +364,7 @@ function renderLibrary() {
     const end = Math.min(idx + BATCH_SIZE, filtered.length);
     for (; idx < end; idx++) {
       const art = filtered[idx];
-      frag.appendChild(createArtCard(art, allProgress[art.id]));
+      frag.appendChild(createArtCard(art, allProgress[art.id], seenMap));
     }
     libraryGrid.appendChild(frag);
     if (idx < filtered.length) {
@@ -732,6 +736,9 @@ createFromPhotoBtn.addEventListener('click', () => {
 
 // --- COLORING SCREEN & PALETTE ---
 function openArtwork(art) {
+  if (art.isNew) {
+    markArtSeen(art.id);
+  }
   coloringTitle.textContent = art.title;
   coloringScreen.classList.remove('hidden');
   hubHeader.classList.add('hidden');
