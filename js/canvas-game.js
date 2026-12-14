@@ -28,6 +28,10 @@ export class PixelColoringGame {
     this.lastPointer = { x: 0, y: 0 };
     this.pointers = new Map();
     this.lastPinchDist = null;
+    this.lastPaintedCell = null;
+    this.touchPending = null;
+    this.holdTimer = null;
+    this.swipePaints = false; // false = 1-finger swipe pans (hold 160ms or tap button to continuous-paint)
     this.pulseCell = null;
     this.pulseUntil = 0;
     this.rafId = null;
@@ -359,6 +363,36 @@ export class PixelColoringGame {
     this.callbacks.onToolChange?.(null);
   }
 
+  toggleSwipeMode() {
+    this.swipePaints = !this.swipePaints;
+    this.callbacks.onSwipeModeChange?.(this.swipePaints);
+    return this.swipePaints;
+  }
+
+  _fillLine(r0, c0, r1, c1) {
+    let dr = Math.abs(r1 - r0);
+    let dc = Math.abs(c1 - c0);
+    const sr = r0 < r1 ? 1 : -1;
+    const sc = c0 < c1 ? 1 : -1;
+    let err = dr - dc;
+    let r = r0;
+    let c = c0;
+    let steps = 0;
+    while (steps++ < 256) {
+      this._fillSingleCell(r, c, false);
+      if (r === r1 && c === c1) break;
+      const e2 = 2 * err;
+      if (e2 > -dc) {
+        err -= dc;
+        r += sr;
+      }
+      if (e2 < dr) {
+        err += dr;
+        c += sc;
+      }
+    }
+  }
+
   _afterCellsFilled(skipColorDoneSound = false) {
     if (this.isColorCompleted(this.selectedColor)) {
       if (!skipColorDoneSound) {
@@ -367,7 +401,6 @@ export class PixelColoringGame {
       if (this.settings.autoNext) {
         if (this.isPainting) {
           this.pendingAutoNext = true;
-          this.isPainting = false;
         } else {
           const next = this._findFirstUncompletedColor();
           if (next !== null) {
@@ -380,7 +413,7 @@ export class PixelColoringGame {
     const { total, done } = this._getCounts();
     if (total > 0 && done === total) {
       this.flushPersist();
-    } else {
+    } else if (!this.isPainting) {
       this._schedulePersist();
     }
     this.callbacks.onPaletteSync?.();
@@ -393,8 +426,10 @@ export class PixelColoringGame {
     if (this.persistTimer) return;
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null;
-      this._persist();
-    }, 250);
+      if (!this.isPainting) {
+        this._persist();
+      }
+    }, 900);
   }
 
   flushPersist() {
@@ -442,6 +477,9 @@ export class PixelColoringGame {
 
   _bindEvents() {
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Prevent native mobile touch scrolling/pull-to-refresh from interrupting painting
+    this.canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    this.canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -449,6 +487,13 @@ export class PixelColoringGame {
       const factor = e.deltaY < 0 ? 1.14 : 0.88;
       this.zoomBy(factor, e.clientX - rect.left, e.clientY - rect.top);
     }, { passive: false });
+
+    const clearHoldTimer = () => {
+      if (this.holdTimer) {
+        clearTimeout(this.holdTimer);
+        this.holdTimer = null;
+      }
+    };
 
     this.canvas.addEventListener('pointerdown', (e) => {
       try {
@@ -459,9 +504,14 @@ export class PixelColoringGame {
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (this.pointers.size === 2) {
+        clearHoldTimer();
+        this.touchPending = null;
         this.isPainting = false;
+        this.lastPaintedCell = null;
         this.isPanning = true;
         this.lastPinchDist = this._getPinchDist();
+        const pts = Array.from(this.pointers.values());
+        this.lastPinchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
         return;
       }
 
@@ -481,8 +531,34 @@ export class PixelColoringGame {
         return;
       }
 
+      // Touch handling:
+      // - If swipePaints is false (default): quick tap paints, 1-finger drag (>7px) pans smoothly, hold 160ms+drag paints continuously
+      // - If swipePaints is true: immediate continuous 1-finger drag-painting without interruption
+      if (e.pointerType === 'touch' && !this.swipePaints) {
+        if (!cell) {
+          this.isPanning = true;
+          this.lastPointer = { x: e.clientX, y: e.clientY };
+          return;
+        }
+        this.touchPending = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, cell };
+        this.lastPointer = { x: e.clientX, y: e.clientY };
+        clearHoldTimer();
+        this.holdTimer = setTimeout(() => {
+          this.holdTimer = null;
+          if (!this.touchPending || this.pointers.size !== 1) return;
+          const pending = this.touchPending;
+          this.touchPending = null;
+          this.isPainting = true;
+          this.lastPaintedCell = pending.cell;
+          triggerHaptic(this.settings.haptics, 12);
+          this._fillSingleCell(pending.cell.r, pending.cell.c, true);
+        }, 160);
+        return;
+      }
+
       if (cell) {
         this.isPainting = true;
+        this.lastPaintedCell = cell;
         this._fillSingleCell(cell.r, cell.c, true);
       } else {
         this.isPanning = true;
@@ -497,16 +573,36 @@ export class PixelColoringGame {
 
       if (this.pointers.size === 2) {
         const dist = this._getPinchDist();
+        const pts = Array.from(this.pointers.values());
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        if (this.lastPinchMid) {
+          this.offsetX += midX - this.lastPinchMid.x;
+          this.offsetY += midY - this.lastPinchMid.y;
+        }
+        this.lastPinchMid = { x: midX, y: midY };
         if (this.lastPinchDist && dist) {
           const factor = dist / this.lastPinchDist;
-          const pts = Array.from(this.pointers.values());
-          const midX = (pts[0].x + pts[1].x) / 2;
-          const midY = (pts[0].y + pts[1].y) / 2;
           const rect = this.canvas.getBoundingClientRect();
           this.zoomBy(factor, midX - rect.left, midY - rect.top);
+        } else {
+          this.requestRender();
         }
         this.lastPinchDist = dist;
         return;
+      }
+
+      // Resolve pending touch: if user drags > 7px before 160ms hold, switch immediately to 1-finger pan
+      if (this.touchPending && e.pointerId === this.touchPending.pointerId) {
+        const moveDist = Math.hypot(e.clientX - this.touchPending.x, e.clientY - this.touchPending.y);
+        if (moveDist > 7) {
+          clearHoldTimer();
+          this.lastPointer = { x: this.touchPending.x, y: this.touchPending.y };
+          this.touchPending = null;
+          this.isPanning = true;
+        } else {
+          return;
+        }
       }
 
       if (this.isPanning) {
@@ -519,26 +615,42 @@ export class PixelColoringGame {
         return;
       }
 
-      if (this.isPainting && this.settings.dragPaint) {
+      if (this.isPainting && (this.settings.dragPaint || (e.pointerType === 'touch' && this.swipePaints))) {
         const cell = this._screenToCell(e.clientX, e.clientY);
         if (cell) {
-          this._fillSingleCell(cell.r, cell.c, false);
+          if (this.lastPaintedCell && (this.lastPaintedCell.r !== cell.r || this.lastPaintedCell.c !== cell.c)) {
+            this._fillLine(this.lastPaintedCell.r, this.lastPaintedCell.c, cell.r, cell.c);
+          } else {
+            this._fillSingleCell(cell.r, cell.c, false);
+          }
+          this.lastPaintedCell = cell;
         }
       }
     });
 
     const endPointer = (e) => {
+      if (this.touchPending && e.pointerId === this.touchPending.pointerId) {
+        clearHoldTimer();
+        const pending = this.touchPending;
+        this.touchPending = null;
+        if (e.type === 'pointerup' && pending.cell) {
+          this._fillSingleCell(pending.cell.r, pending.cell.c, true);
+        }
+      }
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) {
         this.lastPinchDist = null;
+        this.lastPinchMid = null;
       }
       if (this.pointers.size === 1 && this.isPanning) {
         const remaining = Array.from(this.pointers.values())[0];
         this.lastPointer = { x: remaining.x, y: remaining.y };
       }
       if (this.pointers.size === 0) {
+        clearHoldTimer();
         this.isPainting = false;
         this.isPanning = false;
+        this.lastPaintedCell = null;
         if (this.pendingAutoNext) {
           this.pendingAutoNext = false;
           const next = this._findFirstUncompletedColor();

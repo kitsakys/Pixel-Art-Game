@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body>
   <canvas id="snow-canvas" class="snow-overlay hidden" aria-hidden="true"></canvas>
@@ -224,6 +224,12 @@
       <div class="canvas-stage" id="canvas-stage">
         <canvas id="game-canvas"></canvas>
 
+        <!-- Floating Mobile Swipe Mode Toggle (Pan vs Continuous Paint) -->
+        <button id="toggle-swipe-mode-btn" class="swipe-mode-btn" title="Переключить жест одним пальцем: Двигать / Красить" aria-pressed="false">
+          <span id="swipe-mode-icon">🖐️</span>
+          <span id="swipe-mode-label">Двигать</span>
+        </button>
+
         <!-- Floating Boosters -->
         <div class="boosters-dock" aria-label="Инструменты и бустеры">
           <button id="tool-hint-btn" class="booster-btn" title="Подсказка: найти незакрашенный пиксель">
@@ -374,6 +380,6 @@
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="js/app.js?v=22"></script>
+  <script type="module" src="js/app.js?v=23"></script>
 </body>
 </html>
