@@ -50,7 +50,7 @@ const DEFAULT_SETTINGS = {
   haptics: true,
   dragPaint: true,
   highlightActive: true,
-  showGrid: true,
+  showGrid: false,
   autoNext: true,
   darkMode: false,
   winterSnow: true,

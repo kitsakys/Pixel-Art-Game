@@ -19,7 +19,7 @@ import {
 import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=29';
 import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=33';
 import { imageToPixelArt } from './quantizer.js?v=29';
-import { PixelColoringGame } from './canvas-game.js?v=36';
+import { PixelColoringGame } from './canvas-game.js?v=37';
 
 const MONTHS_RU = [
   'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -951,7 +951,6 @@ function syncSettingsUI() {
   document.getElementById('setting-haptics').checked = settings.haptics;
   document.getElementById('setting-drag-paint').checked = settings.dragPaint;
   document.getElementById('setting-highlight').checked = settings.highlightActive;
-  document.getElementById('setting-grid').checked = settings.showGrid;
   document.getElementById('setting-auto-next').checked = settings.autoNext;
   document.getElementById('setting-dark-mode').checked = settings.darkMode;
   document.getElementById('setting-snow').checked = settings.winterSnow;
@@ -971,7 +970,6 @@ bindSettingCheckbox('setting-sound', 'sound');
 bindSettingCheckbox('setting-haptics', 'haptics');
 bindSettingCheckbox('setting-drag-paint', 'dragPaint');
 bindSettingCheckbox('setting-highlight', 'highlightActive');
-bindSettingCheckbox('setting-grid', 'showGrid');
 bindSettingCheckbox('setting-auto-next', 'autoNext');
 bindSettingCheckbox('setting-dark-mode', 'darkMode');
 bindSettingCheckbox('setting-snow', 'winterSnow');
