@@ -17,7 +17,7 @@ import {
 import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=27';
 import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=26';
 import { imageToPixelArt } from './quantizer.js?v=21';
-import { PixelColoringGame } from './canvas-game.js?v=23';
+import { PixelColoringGame } from './canvas-game.js?v=28';
 
 const MONTHS_RU = [
   'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -110,7 +110,6 @@ const game = new PixelColoringGame(gameCanvas, {
   },
   onPaletteSync: () => renderPalette(),
   onToolChange: (tool) => syncToolBanner(tool),
-  onSwipeModeChange: (swipePaints) => syncSwipeModeUI(swipePaints),
   onBoostersSync: () => syncBoostersUI(),
   onBoosterEmpty: () => {
     showToast('Бустеры закончились! Завершите ежедневную картинку, чтобы получить новые.');
@@ -762,27 +761,6 @@ toolHintBtn.addEventListener('click', () => game.useHint());
 toolWandBtn.addEventListener('click', () => game.setTool('wand'));
 toolBombBtn.addEventListener('click', () => game.setTool('bomb'));
 cancelToolBtn.addEventListener('click', () => game.setTool(null));
-
-const toggleSwipeModeBtn = document.getElementById('toggle-swipe-mode-btn');
-const swipeModeIcon = document.getElementById('swipe-mode-icon');
-const swipeModeLabel = document.getElementById('swipe-mode-label');
-
-function syncSwipeModeUI(swipePaints) {
-  if (!toggleSwipeModeBtn) return;
-  toggleSwipeModeBtn.classList.toggle('paint-active', swipePaints);
-  toggleSwipeModeBtn.setAttribute('aria-pressed', String(swipePaints));
-  swipeModeIcon.textContent = swipePaints ? '🖌️' : '🖐️';
-  swipeModeLabel.textContent = swipePaints ? 'Кисть' : 'Двигать';
-}
-
-toggleSwipeModeBtn?.addEventListener('click', () => {
-  const swipePaints = game.toggleSwipeMode();
-  showToast(
-    swipePaints
-      ? 'Свайп 1 пальцем: непрерывная раскраска'
-      : 'Свайп 1 пальцем: двигать рисунок (удержание — кисть)'
-  );
-});
 
 // --- COMPLETION & TIMELAPSE ---
 function drawCompletedPreview() {

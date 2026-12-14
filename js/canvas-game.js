@@ -29,9 +29,7 @@ export class PixelColoringGame {
     this.pointers = new Map();
     this.lastPinchDist = null;
     this.lastPaintedCell = null;
-    this.touchPending = null;
-    this.holdTimer = null;
-    this.swipePaints = false; // false = 1-finger swipe pans (hold 160ms or tap button to continuous-paint)
+    this.touchTap = null;
     this.pulseCell = null;
     this.pulseUntil = 0;
     this.rafId = null;
@@ -363,12 +361,6 @@ export class PixelColoringGame {
     this.callbacks.onToolChange?.(null);
   }
 
-  toggleSwipeMode() {
-    this.swipePaints = !this.swipePaints;
-    this.callbacks.onSwipeModeChange?.(this.swipePaints);
-    return this.swipePaints;
-  }
-
   _fillLine(r0, c0, r1, c1) {
     let dr = Math.abs(r1 - r0);
     let dc = Math.abs(c1 - c0);
@@ -488,13 +480,6 @@ export class PixelColoringGame {
       this.zoomBy(factor, e.clientX - rect.left, e.clientY - rect.top);
     }, { passive: false });
 
-    const clearHoldTimer = () => {
-      if (this.holdTimer) {
-        clearTimeout(this.holdTimer);
-        this.holdTimer = null;
-      }
-    };
-
     this.canvas.addEventListener('pointerdown', (e) => {
       try {
         this.canvas.setPointerCapture(e.pointerId);
@@ -504,8 +489,7 @@ export class PixelColoringGame {
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (this.pointers.size === 2) {
-        clearHoldTimer();
-        this.touchPending = null;
+        this.touchTap = null;
         this.isPainting = false;
         this.lastPaintedCell = null;
         this.isPanning = true;
@@ -531,28 +515,11 @@ export class PixelColoringGame {
         return;
       }
 
-      // Touch handling:
-      // - If swipePaints is false (default): quick tap paints, 1-finger drag (>7px) pans smoothly, hold 160ms+drag paints continuously
-      // - If swipePaints is true: immediate continuous 1-finger drag-painting without interruption
-      if (e.pointerType === 'touch' && !this.swipePaints) {
-        if (!cell) {
-          this.isPanning = true;
-          this.lastPointer = { x: e.clientX, y: e.clientY };
-          return;
-        }
-        this.touchPending = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, cell };
+      // Touch: 1-finger drag always pans immediately; tap (<= 8px) paints on pointerup
+      if (e.pointerType === 'touch') {
+        this.touchTap = cell ? { pointerId: e.pointerId, x: e.clientX, y: e.clientY, cell } : null;
+        this.isPanning = true;
         this.lastPointer = { x: e.clientX, y: e.clientY };
-        clearHoldTimer();
-        this.holdTimer = setTimeout(() => {
-          this.holdTimer = null;
-          if (!this.touchPending || this.pointers.size !== 1) return;
-          const pending = this.touchPending;
-          this.touchPending = null;
-          this.isPainting = true;
-          this.lastPaintedCell = pending.cell;
-          triggerHaptic(this.settings.haptics, 12);
-          this._fillSingleCell(pending.cell.r, pending.cell.c, true);
-        }, 160);
         return;
       }
 
@@ -592,16 +559,10 @@ export class PixelColoringGame {
         return;
       }
 
-      // Resolve pending touch: if user drags > 7px before 160ms hold, switch immediately to 1-finger pan
-      if (this.touchPending && e.pointerId === this.touchPending.pointerId) {
-        const moveDist = Math.hypot(e.clientX - this.touchPending.x, e.clientY - this.touchPending.y);
-        if (moveDist > 7) {
-          clearHoldTimer();
-          this.lastPointer = { x: this.touchPending.x, y: this.touchPending.y };
-          this.touchPending = null;
-          this.isPanning = true;
-        } else {
-          return;
+      if (this.touchTap && e.pointerId === this.touchTap.pointerId) {
+        const moveDist = Math.hypot(e.clientX - this.touchTap.x, e.clientY - this.touchTap.y);
+        if (moveDist > 8) {
+          this.touchTap = null;
         }
       }
 
@@ -615,7 +576,7 @@ export class PixelColoringGame {
         return;
       }
 
-      if (this.isPainting && (this.settings.dragPaint || (e.pointerType === 'touch' && this.swipePaints))) {
+      if (this.isPainting && this.settings.dragPaint) {
         const cell = this._screenToCell(e.clientX, e.clientY);
         if (cell) {
           if (this.lastPaintedCell && (this.lastPaintedCell.r !== cell.r || this.lastPaintedCell.c !== cell.c)) {
@@ -629,12 +590,11 @@ export class PixelColoringGame {
     });
 
     const endPointer = (e) => {
-      if (this.touchPending && e.pointerId === this.touchPending.pointerId) {
-        clearHoldTimer();
-        const pending = this.touchPending;
-        this.touchPending = null;
-        if (e.type === 'pointerup' && pending.cell) {
-          this._fillSingleCell(pending.cell.r, pending.cell.c, true);
+      if (this.touchTap && e.pointerId === this.touchTap.pointerId) {
+        const tap = this.touchTap;
+        this.touchTap = null;
+        if (e.type === 'pointerup' && tap.cell) {
+          this._fillSingleCell(tap.cell.r, tap.cell.c, true);
         }
       }
       this.pointers.delete(e.pointerId);
@@ -647,7 +607,7 @@ export class PixelColoringGame {
         this.lastPointer = { x: remaining.x, y: remaining.y };
       }
       if (this.pointers.size === 0) {
-        clearHoldTimer();
+        this.touchTap = null;
         this.isPainting = false;
         this.isPanning = false;
         this.lastPaintedCell = null;
@@ -710,7 +670,7 @@ export class PixelColoringGame {
     ctx.fillRect(this.offsetX, this.offsetY, boardW, boardH);
     ctx.restore();
 
-    const showNumbers = cellPx >= 13;
+    const showNumbers = cellPx >= 11.7;
     const showGrid = this.settings.showGrid && cellPx >= 8;
     const highlightActive = this.settings.highlightActive;
 
@@ -754,7 +714,7 @@ export class PixelColoringGame {
     } else {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const fontSize = Math.max(9, Math.min(18, Math.floor(cellPx * 0.48)));
+      const fontSize = Math.max(8, Math.min(18, Math.floor(cellPx * 0.48)));
       ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
 
       const rStart = Math.max(0, Math.floor(-this.offsetY / cellPx));
