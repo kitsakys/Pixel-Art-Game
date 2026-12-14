@@ -33,12 +33,15 @@ export class PixelColoringGame {
     this.rafId = null;
     this.persistTimer = null;
     this.pendingAutoNext = false;
+    this._overviewCanvas = document.createElement('canvas');
+    this._overviewDirty = true;
 
     this._bindEvents();
   }
 
   setSettings(settings) {
     this.settings = settings;
+    this._overviewDirty = true;
     this.requestRender();
   }
 
@@ -65,6 +68,7 @@ export class PixelColoringGame {
 
     this.activeTool = null;
     this.selectedColor = this._findFirstUncompletedColor() ?? 0;
+    this._overviewDirty = true;
     this.resetCamera();
     this.callbacks.onPaletteSync?.();
     this.callbacks.onBoostersSync?.();
@@ -81,6 +85,7 @@ export class PixelColoringGame {
     this.history = [];
     this.activeTool = null;
     this.selectedColor = 0;
+    this._overviewDirty = true;
     this._persist();
     this.callbacks.onPaletteSync?.();
     this.callbacks.onToolChange?.(null);
@@ -96,7 +101,7 @@ export class PixelColoringGame {
     const gridW = this.cols * this.baseCellSize;
     const gridH = this.rows * this.baseCellSize;
     const fitScale = Math.min((w * 0.86) / gridW, (h * 0.86) / gridH);
-    this.scale = Math.max(0.05, Math.min(2.4, fitScale));
+    this.scale = Math.max(0.035, Math.min(2.4, fitScale));
     this.offsetX = (w - gridW * this.scale) / 2;
     this.offsetY = (h - gridH * this.scale) / 2;
     this.requestRender();
@@ -107,7 +112,7 @@ export class PixelColoringGame {
     const pivotX = cx ?? rect.width / 2;
     const pivotY = cy ?? rect.height / 2;
 
-    const newScale = Math.max(0.05, Math.min(8, this.scale * factor));
+    const newScale = Math.max(0.035, Math.min(8, this.scale * factor));
     const ratio = newScale / this.scale;
     this.offsetX = pivotX - (pivotX - this.offsetX) * ratio;
     this.offsetY = pivotY - (pivotY - this.offsetY) * ratio;
@@ -117,6 +122,7 @@ export class PixelColoringGame {
 
   selectColor(idx) {
     this.selectedColor = idx;
+    this._overviewDirty = true;
     this.requestRender();
   }
 
@@ -378,6 +384,7 @@ export class PixelColoringGame {
       this._schedulePersist();
     }
     this.callbacks.onPaletteSync?.();
+    this._overviewDirty = true;
     this._emitProgress(true);
     this.requestRender();
   }
@@ -595,46 +602,86 @@ export class PixelColoringGame {
     const showGrid = this.settings.showGrid && cellPx >= 8;
     const highlightActive = this.settings.highlightActive;
 
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const fontSize = Math.max(9, Math.min(18, Math.floor(cellPx * 0.48)));
-    ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
-
-    for (let r = 0; r < this.rows; r++) {
-      const y = this.offsetY + r * cellPx;
-      if (y + cellPx < 0 || y > h) continue;
-
-      for (let c = 0; c < this.cols; c++) {
-        const x = this.offsetX + c * cellPx;
-        if (x + cellPx < 0 || x > w) continue;
-
-        const colorIdx = this.art.grid[r][c];
-        if (colorIdx === -1) {
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
-          continue;
-        }
-        const isFilled = this.filled[r][c];
-
-        if (isFilled) {
-          ctx.fillStyle = this.art.palette[colorIdx];
-          ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
-        } else {
-          const isTarget = highlightActive && colorIdx === this.selectedColor;
-          // Medium-dark gray highlight so target numbers stand out clearly from any palette
-          ctx.fillStyle = isTarget ? '#9aa3b2' : '#f8fafc';
-          ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
-
-          if (showNumbers) {
-            ctx.fillStyle = isTarget ? '#111827' : '#64748b';
-            ctx.fillText(String(colorIdx + 1), x + cellPx / 2, y + cellPx / 2 + 0.5);
+    if (cellPx < 6) {
+      if (this._overviewDirty || this._overviewCanvas.width !== this.cols || this._overviewCanvas.height !== this.rows) {
+        this._overviewCanvas.width = this.cols;
+        this._overviewCanvas.height = this.rows;
+        const octx = this._overviewCanvas.getContext('2d');
+        const imgData = octx.createImageData(this.cols, this.rows);
+        const data = imgData.data;
+        const palRgb = this.art.palette.map((hx) => {
+          const clean = hx.replace('#', '');
+          const n = parseInt(clean, 16);
+          return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+        });
+        let p = 0;
+        for (let r = 0; r < this.rows; r++) {
+          const gRow = this.art.grid[r];
+          const fRow = this.filled[r];
+          for (let c = 0; c < this.cols; c++) {
+            const colorIdx = gRow[c];
+            if (colorIdx === -1) {
+              data[p++] = 255; data[p++] = 255; data[p++] = 255; data[p++] = 255;
+            } else if (fRow[c]) {
+              const rgb = palRgb[colorIdx];
+              data[p++] = rgb[0]; data[p++] = rgb[1]; data[p++] = rgb[2]; data[p++] = 255;
+            } else if (highlightActive && colorIdx === this.selectedColor) {
+              data[p++] = 154; data[p++] = 163; data[p++] = 178; data[p++] = 255;
+            } else {
+              data[p++] = 248; data[p++] = 250; data[p++] = 252; data[p++] = 255;
+            }
           }
         }
+        octx.putImageData(imgData, 0, 0);
+        this._overviewDirty = false;
+      }
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this._overviewCanvas, this.offsetX, this.offsetY, boardW, boardH);
+      ctx.restore();
+    } else {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const fontSize = Math.max(9, Math.min(18, Math.floor(cellPx * 0.48)));
+      ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
 
-        if (showGrid) {
-          ctx.strokeStyle = isFilled ? 'rgba(0,0,0,0.06)' : 'rgba(148,163,184,0.35)';
-          ctx.lineWidth = 0.75;
-          ctx.strokeRect(x, y, cellPx, cellPx);
+      const rStart = Math.max(0, Math.floor(-this.offsetY / cellPx));
+      const rEnd = Math.min(this.rows - 1, Math.ceil((h - this.offsetY) / cellPx));
+      const cStart = Math.max(0, Math.floor(-this.offsetX / cellPx));
+      const cEnd = Math.min(this.cols - 1, Math.ceil((w - this.offsetX) / cellPx));
+
+      for (let r = rStart; r <= rEnd; r++) {
+        const y = this.offsetY + r * cellPx;
+        for (let c = cStart; c <= cEnd; c++) {
+          const x = this.offsetX + c * cellPx;
+          const colorIdx = this.art.grid[r][c];
+          if (colorIdx === -1) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
+            continue;
+          }
+          const isFilled = this.filled[r][c];
+
+          if (isFilled) {
+            ctx.fillStyle = this.art.palette[colorIdx];
+            ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
+          } else {
+            const isTarget = highlightActive && colorIdx === this.selectedColor;
+            // Medium-dark gray highlight so target numbers stand out clearly from any palette
+            ctx.fillStyle = isTarget ? '#9aa3b2' : '#f8fafc';
+            ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
+
+            if (showNumbers) {
+              ctx.fillStyle = isTarget ? '#111827' : '#64748b';
+              ctx.fillText(String(colorIdx + 1), x + cellPx / 2, y + cellPx / 2 + 0.5);
+            }
+          }
+
+          if (showGrid) {
+            ctx.strokeStyle = isFilled ? 'rgba(0,0,0,0.06)' : 'rgba(148,163,184,0.35)';
+            ctx.lineWidth = 0.75;
+            ctx.strokeRect(x, y, cellPx, cellPx);
+          }
         }
       }
     }

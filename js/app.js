@@ -14,10 +14,10 @@ import {
   loadUnlockedAchievements,
   saveUnlockedAchievements,
 } from './storage.js?v=21';
-import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=21';
-import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=21';
+import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=22';
+import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=22';
 import { imageToPixelArt } from './quantizer.js?v=21';
-import { PixelColoringGame } from './canvas-game.js?v=21';
+import { PixelColoringGame } from './canvas-game.js?v=22';
 
 const MONTHS_RU = [
   'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -168,26 +168,43 @@ function renderArtworkThumbnail(canvas, art, progress) {
   const pct = getProgressPercent(art, progress);
   const showPartial = isDone || pct >= 5;
 
+  const palRgb = art.palette.map((hex) => {
+    const rgb = hexToRgb(hex);
+    const lum = Math.round(rgb.r * 0.299 + rgb.g * 0.587 + rgb.b * 0.114);
+    const soft = Math.round(70 + (lum / 255) * 165);
+    return { r: rgb.r, g: rgb.g, b: rgb.b, gray: soft };
+  });
+
+  const imgData = ctx.createImageData(cols, rows);
+  const data = imgData.data;
+  let ptr = 0;
+
   for (let r = 0; r < rows; r++) {
+    const gridRow = art.grid[r];
+    const filledRow = filled?.[r];
     for (let c = 0; c < cols; c++) {
-      const idx = art.grid[r][c];
+      const idx = gridRow[c];
       if (idx === -1) {
-        ctx.fillStyle = '#ffffff';
+        data[ptr++] = 255;
+        data[ptr++] = 255;
+        data[ptr++] = 255;
+        data[ptr++] = 255;
       } else {
-        const hex = art.palette[idx];
-        if (isDone || (showPartial && filled && filled[r]?.[c])) {
-          ctx.fillStyle = hex;
+        const entry = palRgb[idx];
+        if (isDone || (showPartial && filledRow?.[c])) {
+          data[ptr++] = entry.r;
+          data[ptr++] = entry.g;
+          data[ptr++] = entry.b;
         } else {
-          // Clean grayscale (ч/б) preview until the player colors it
-          const rgb = hexToRgb(hex);
-          const lum = Math.round(rgb.r * 0.299 + rgb.g * 0.587 + rgb.b * 0.114);
-          const soft = Math.round(70 + (lum / 255) * 165);
-          ctx.fillStyle = `rgb(${soft},${soft},${soft})`;
+          data[ptr++] = entry.gray;
+          data[ptr++] = entry.gray;
+          data[ptr++] = entry.gray;
         }
+        data[ptr++] = 255;
       }
-      ctx.fillRect(c, r, 1, 1);
     }
   }
+  ctx.putImageData(imgData, 0, 0);
 }
 
 function hexToRgb(hex) {
