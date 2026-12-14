@@ -32,8 +32,8 @@ DAILY_JS_PATH = os.path.join(ROOT, "js", "daily-stickers.js")
 INBOX_DIR = os.path.join(ROOT, "daily_inbox")
 PROCESSED_DIR = os.path.join(INBOX_DIR, "processed")
 
-STICKER_SIZES = (32, 48, 64)
-LANDSCAPE_SIZES = (128, 200)
+STICKER_SIZES = (240, 300)
+LANDSCAPE_SIZES = (300, 320)
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 try:

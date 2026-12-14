@@ -1,4 +1,4 @@
-import { DAILY_STICKERS } from './daily-stickers.js?v=22';
+import { DAILY_STICKERS } from './daily-stickers.js?v=27';
 
 // Sticker palettes: [0:outline, 1:primaryDark, 2:primaryMid, 3:primaryLight, 4:secMid, 5:secLight, 6:whiteHighlight, 7:warmAccent]
 // Landscape palettes: [0:skyTop, 1:skyMid, 2:skyLow, 3:horizon, 4:celestial, 5:aurora/cloud, 6:farMtn, 7:midMtn, 8:nearMtn, 9:snow/ridge, 10:treeDark, 11:treeLight, 12:waterDark, 13:waterLight, 14:cabinWall, 15:windowGlow]
@@ -938,44 +938,19 @@ export function generateDailyArtwork(dateKey) {
     };
   }
 
-  // 3. Built-in themed fallback generator for remaining days (14..31+) without repetition within the month
+  // 3. Built-in themed fallback generator for uncovered dates: always uses rich 160x160 - 240x240
+  // multi-layer seasonal pixel-art landscapes (14-16 harmonious colors, zero primitive 32x32 blobs)
   const monthSeed = hashString(`pop-pixel-month-${yearNum}-${monthIndex}`);
   const daySeed = hashString(`pop-pixel-daily-${dateKey}`);
   const rng = mulberry32(daySeed);
 
   const slotIdx = Math.max(0, dayNum - curatedPool.length - 1);
-  const isLandscape = slotIdx % 2 === 1;
-  const kindIdx = Math.floor(slotIdx / 2);
-
-  if (isLandscape) {
-    const shuffledScenes = shuffleWithSeed(theme.landscapes, monthSeed ^ 0x9e3779b9);
-    const entry = shuffledScenes[kindIdx % shuffledScenes.length];
-    const landSizes = [96, 160, 200];
-    const size = landSizes[(kindIdx + (monthSeed % landSizes.length)) % landSizes.length];
-    const paletteColors = theme.landscapePalettes[Math.floor(rng() * theme.landscapePalettes.length)];
-    const rawGrid = drawSeasonalLandscape(entry.scene, size, rng);
-    const { palette, grid } = compactPaletteAndGrid(rawGrid, paletteColors);
-
-    return {
-      id: `daily-${dateKey}`,
-      title: entry.title,
-      category: theme.label,
-      isDaily: true,
-      dateKey,
-      cols: size,
-      rows: size,
-      size,
-      palette,
-      grid,
-    };
-  }
-
-  const shuffledStickers = shuffleWithSeed(theme.stickers, monthSeed ^ 0x85ebca6b);
-  const entry = shuffledStickers[kindIdx % shuffledStickers.length];
-  const stickerSizes = [32, 48];
-  const size = stickerSizes[kindIdx % stickerSizes.length];
-  const paletteColors = theme.stickerPalettes[Math.floor(rng() * theme.stickerPalettes.length)];
-  const rawGrid = drawShadedSticker(entry.motif, size, rng);
+  const shuffledScenes = shuffleWithSeed(theme.landscapes, monthSeed ^ 0x9e3779b9);
+  const entry = shuffledScenes[slotIdx % shuffledScenes.length];
+  const landSizes = [160, 200, 240];
+  const size = landSizes[(slotIdx + (monthSeed % landSizes.length)) % landSizes.length];
+  const paletteColors = theme.landscapePalettes[Math.floor(rng() * theme.landscapePalettes.length)];
+  const rawGrid = drawSeasonalLandscape(entry.scene, size, rng);
   const { palette, grid } = compactPaletteAndGrid(rawGrid, paletteColors);
 
   return {
