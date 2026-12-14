@@ -8,12 +8,21 @@ const STORAGE_KEYS = {
   MILESTONES: 'pop_pixel_milestones_v1',
 };
 
+let _progressCache = null;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEYS.PROGRESS) _progressCache = null;
+  });
+}
+
 function safeSetItem(key, value) {
   try {
     localStorage.setItem(key, value);
     return true;
   } catch (err) {
     if (key === STORAGE_KEYS.PROGRESS) {
+      _progressCache = null;
       try {
         const parsed = JSON.parse(value);
         for (const k of Object.keys(parsed)) {
@@ -22,6 +31,7 @@ function safeSetItem(key, value) {
           }
         }
         localStorage.setItem(key, JSON.stringify(parsed));
+        _progressCache = parsed;
         return true;
       } catch {
         // Still over quota; fail gracefully without crashing painting
@@ -132,11 +142,14 @@ export function grantDailyCompletionReward(artId) {
 }
 
 export function loadAllProgress() {
+  if (_progressCache !== null) return _progressCache;
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.PROGRESS);
-    return raw ? JSON.parse(raw) : {};
+    _progressCache = raw ? JSON.parse(raw) : {};
+    return _progressCache;
   } catch {
-    return {};
+    _progressCache = {};
+    return _progressCache;
   }
 }
 

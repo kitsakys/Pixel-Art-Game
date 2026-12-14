@@ -1,5 +1,5 @@
-import { soundEngine, triggerHaptic } from './audio.js?v=21';
-import { getArtProgress, saveArtProgress, loadBoosters, consumeBooster } from './storage.js?v=21';
+import { soundEngine, triggerHaptic } from './audio.js?v=29';
+import { getArtProgress, saveArtProgress, loadBoosters, consumeBooster } from './storage.js?v=29';
 
 export class PixelColoringGame {
   constructor(canvas, callbacks) {
@@ -37,6 +37,8 @@ export class PixelColoringGame {
     this.pendingAutoNext = false;
     this._overviewCanvas = document.createElement('canvas');
     this._overviewDirty = true;
+    this._glyphCache = new Map();
+    this._glyphDpr = 0;
 
     this._bindEvents();
   }
@@ -643,16 +645,45 @@ export class PixelColoringGame {
     });
   }
 
+  _getNumberGlyph(num, isTarget, fontSize, dpr) {
+    if (this._glyphDpr !== dpr) {
+      this._glyphCache.clear();
+      this._glyphDpr = dpr;
+    }
+    const key = `${num}|${isTarget ? 1 : 0}|${fontSize}`;
+    let entry = this._glyphCache.get(key);
+    if (entry) return entry;
+
+    const w = Math.ceil(fontSize * 1.7);
+    const h = Math.ceil(fontSize * 1.35);
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr);
+    c.height = Math.ceil(h * dpr);
+    const gctx = c.getContext('2d');
+    gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+    gctx.textAlign = 'center';
+    gctx.textBaseline = 'middle';
+    gctx.fillStyle = isTarget ? '#111827' : '#64748b';
+    gctx.fillText(String(num), w * 0.5, h * 0.5 + 0.5);
+
+    entry = { canvas: c, w, h };
+    this._glyphCache.set(key, entry);
+    return entry;
+  }
+
   render() {
     if (!this.art) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = this.canvas.getBoundingClientRect();
     const w = rect.width;
     const h = rect.height;
 
-    if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) {
-      this.canvas.width = Math.floor(w * dpr);
-      this.canvas.height = Math.floor(h * dpr);
+    const targetW = Math.floor(w * dpr);
+    const targetH = Math.floor(h * dpr);
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
     }
 
     const ctx = this.ctx;
@@ -663,12 +694,11 @@ export class PixelColoringGame {
     const boardW = this.cols * cellPx;
     const boardH = this.rows * cellPx;
 
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.14)';
-    ctx.shadowBlur = 24;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(this.offsetX, this.offsetY, boardW, boardH);
-    ctx.restore();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(this.offsetX, this.offsetY, boardW, boardH);
 
     const showNumbers = cellPx >= 11.7;
     const showGrid = this.settings.showGrid && cellPx >= 8;
@@ -712,47 +742,80 @@ export class PixelColoringGame {
       ctx.drawImage(this._overviewCanvas, this.offsetX, this.offsetY, boardW, boardH);
       ctx.restore();
     } else {
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const fontSize = Math.max(8, Math.min(18, Math.floor(cellPx * 0.48)));
-      ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
-
       const rStart = Math.max(0, Math.floor(-this.offsetY / cellPx));
       const rEnd = Math.min(this.rows - 1, Math.ceil((h - this.offsetY) / cellPx));
       const cStart = Math.max(0, Math.floor(-this.offsetX / cellPx));
       const cEnd = Math.min(this.cols - 1, Math.ceil((w - this.offsetX) / cellPx));
+      const cellDrawSize = cellPx + 0.5;
+      const palette = this.art.palette;
+      const grid = this.art.grid;
+      const filled = this.filled;
+      const selectedColor = this.selectedColor;
 
+      // Pass 1: Cell fills (skip -1 background cells, minimize fillStyle changes)
+      let lastFillStyle = null;
       for (let r = rStart; r <= rEnd; r++) {
         const y = this.offsetY + r * cellPx;
+        const gRow = grid[r];
+        const fRow = filled[r];
         for (let c = cStart; c <= cEnd; c++) {
+          const colorIdx = gRow[c];
+          if (colorIdx === -1) continue;
+
+          const fillColor = fRow[c]
+            ? palette[colorIdx]
+            : (highlightActive && colorIdx === selectedColor ? '#9aa3b2' : '#f8fafc');
+
+          if (fillColor !== lastFillStyle) {
+            ctx.fillStyle = fillColor;
+            lastFillStyle = fillColor;
+          }
+          ctx.fillRect(this.offsetX + c * cellPx, y, cellDrawSize, cellDrawSize);
+        }
+      }
+
+      // Pass 2: Batched grid lines in a single beginPath() + stroke()
+      if (showGrid && rStart <= rEnd && cStart <= cEnd) {
+        const xLeft = this.offsetX + cStart * cellPx;
+        const xRight = this.offsetX + (cEnd + 1) * cellPx;
+        const yTop = this.offsetY + rStart * cellPx;
+        const yBot = this.offsetY + (rEnd + 1) * cellPx;
+
+        ctx.strokeStyle = 'rgba(148,163,184,0.32)';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        for (let c = cStart; c <= cEnd + 1; c++) {
           const x = this.offsetX + c * cellPx;
-          const colorIdx = this.art.grid[r][c];
-          if (colorIdx === -1) {
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
-            continue;
-          }
-          const isFilled = this.filled[r][c];
+          ctx.moveTo(x, yTop);
+          ctx.lineTo(x, yBot);
+        }
+        for (let r = rStart; r <= rEnd + 1; r++) {
+          const y = this.offsetY + r * cellPx;
+          ctx.moveTo(xLeft, y);
+          ctx.lineTo(xRight, y);
+        }
+        ctx.stroke();
+      }
 
-          if (isFilled) {
-            ctx.fillStyle = this.art.palette[colorIdx];
-            ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
-          } else {
-            const isTarget = highlightActive && colorIdx === this.selectedColor;
-            // Medium-dark gray highlight so target numbers stand out clearly from any palette
-            ctx.fillStyle = isTarget ? '#9aa3b2' : '#f8fafc';
-            ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
-
-            if (showNumbers) {
-              ctx.fillStyle = isTarget ? '#111827' : '#64748b';
-              ctx.fillText(String(colorIdx + 1), x + cellPx / 2, y + cellPx / 2 + 0.5);
-            }
-          }
-
-          if (showGrid) {
-            ctx.strokeStyle = isFilled ? 'rgba(0,0,0,0.06)' : 'rgba(148,163,184,0.35)';
-            ctx.lineWidth = 0.75;
-            ctx.strokeRect(x, y, cellPx, cellPx);
+      // Pass 3: Cached number glyphs via drawImage
+      if (showNumbers) {
+        const fontSize = Math.max(8, Math.min(18, Math.floor(cellPx * 0.48)));
+        for (let r = rStart; r <= rEnd; r++) {
+          const y = this.offsetY + r * cellPx;
+          const gRow = grid[r];
+          const fRow = filled[r];
+          for (let c = cStart; c <= cEnd; c++) {
+            const colorIdx = gRow[c];
+            if (colorIdx === -1 || fRow[c]) continue;
+            const isTarget = highlightActive && colorIdx === selectedColor;
+            const glyph = this._getNumberGlyph(colorIdx + 1, isTarget, fontSize, dpr);
+            ctx.drawImage(
+              glyph.canvas,
+              this.offsetX + c * cellPx + (cellPx - glyph.w) * 0.5,
+              y + (cellPx - glyph.h) * 0.5,
+              glyph.w,
+              glyph.h
+            );
           }
         }
       }

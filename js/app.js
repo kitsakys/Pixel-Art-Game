@@ -13,11 +13,11 @@ import {
   grantDailyCompletionReward,
   loadUnlockedAchievements,
   saveUnlockedAchievements,
-} from './storage.js?v=21';
-import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=27';
-import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=26';
-import { imageToPixelArt } from './quantizer.js?v=21';
-import { PixelColoringGame } from './canvas-game.js?v=28';
+} from './storage.js?v=29';
+import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=29';
+import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=29';
+import { imageToPixelArt } from './quantizer.js?v=29';
+import { PixelColoringGame } from './canvas-game.js?v=29';
 
 const MONTHS_RU = [
   'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -149,11 +149,30 @@ function getArtDims(art) {
   };
 }
 
+const thumbnailCache = new Map();
+const progressPctCache = new Map();
+let libraryRenderRaf = null;
+
+function getProgressHash(progress) {
+  if (!progress) return '0';
+  return `${progress.completed ? 1 : 0}:${progress.updatedAt || 0}:${progress.history?.length || 0}`;
+}
+
 function renderArtworkThumbnail(canvas, art, progress) {
   const { cols, rows } = getArtDims(art);
-  canvas.width = cols;
-  canvas.height = rows;
-  const ctx = canvas.getContext('2d');
+  const hash = getProgressHash(progress);
+  const cached = thumbnailCache.get(art.id);
+  if (cached && cached.hash === hash && cached.canvas.width === cols && cached.canvas.height === rows) {
+    canvas.width = cols;
+    canvas.height = rows;
+    canvas.getContext('2d').drawImage(cached.canvas, 0, 0);
+    return;
+  }
+
+  const offscreen = document.createElement('canvas');
+  offscreen.width = cols;
+  offscreen.height = rows;
+  const octx = offscreen.getContext('2d');
   const filled = progress?.filled;
   const isDone = progress?.completed;
   const pct = getProgressPercent(art, progress);
@@ -166,7 +185,7 @@ function renderArtworkThumbnail(canvas, art, progress) {
     return { r: rgb.r, g: rgb.g, b: rgb.b, gray: soft };
   });
 
-  const imgData = ctx.createImageData(cols, rows);
+  const imgData = octx.createImageData(cols, rows);
   const data = imgData.data;
   let ptr = 0;
 
@@ -195,7 +214,12 @@ function renderArtworkThumbnail(canvas, art, progress) {
       }
     }
   }
-  ctx.putImageData(imgData, 0, 0);
+  octx.putImageData(imgData, 0, 0);
+  thumbnailCache.set(art.id, { hash, canvas: offscreen });
+
+  canvas.width = cols;
+  canvas.height = rows;
+  canvas.getContext('2d').drawImage(offscreen, 0, 0);
 }
 
 function hexToRgb(hex) {
@@ -210,17 +234,26 @@ function hexToRgb(hex) {
 
 function getProgressPercent(art, progress) {
   if (!progress || !progress.filled) return 0;
+  if (progress.completed) return 100;
+  const hash = getProgressHash(progress);
+  const cached = progressPctCache.get(art.id);
+  if (cached && cached.hash === hash) return cached.pct;
+
   const { cols, rows } = getArtDims(art);
   let total = 0;
   let done = 0;
   for (let r = 0; r < rows; r++) {
+    const gridRow = art.grid[r];
+    const filledRow = progress.filled[r];
     for (let c = 0; c < cols; c++) {
-      if (art.grid[r][c] === -1) continue;
+      if (gridRow[c] === -1) continue;
       total++;
-      if (progress.filled[r]?.[c]) done++;
+      if (filledRow?.[c]) done++;
     }
   }
-  return total > 0 ? Math.round((done / total) * 100) : 0;
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  progressPctCache.set(art.id, { hash, pct });
+  return pct;
 }
 
 function createArtCard(art, progress) {
@@ -309,14 +342,34 @@ function renderLibrary() {
         : art.category === currentCategory
   );
 
+  if (libraryRenderRaf !== null) {
+    cancelAnimationFrame(libraryRenderRaf);
+    libraryRenderRaf = null;
+  }
+
   libraryGrid.innerHTML = '';
   if (filtered.length === 0) {
     libraryGrid.innerHTML = '<div class="empty-state"><p>В этой категории пока нет картинок.</p></div>';
     return;
   }
-  for (const art of filtered) {
-    libraryGrid.appendChild(createArtCard(art, allProgress[art.id]));
-  }
+
+  let idx = 0;
+  const BATCH_SIZE = 10;
+  const appendBatch = () => {
+    const frag = document.createDocumentFragment();
+    const end = Math.min(idx + BATCH_SIZE, filtered.length);
+    for (; idx < end; idx++) {
+      const art = filtered[idx];
+      frag.appendChild(createArtCard(art, allProgress[art.id]));
+    }
+    libraryGrid.appendChild(frag);
+    if (idx < filtered.length) {
+      libraryRenderRaf = requestAnimationFrame(appendBatch);
+    } else {
+      libraryRenderRaf = null;
+    }
+  };
+  appendBatch();
 }
 
 // --- DAILY VIEW ---
@@ -684,6 +737,7 @@ function openArtwork(art) {
   hubHeader.classList.add('hidden');
   hubMain.classList.add('hidden');
   bottomNav.classList.add('hidden');
+  syncSnow();
   game.loadArtwork(art);
   paletteStrip.scrollLeft = 0;
 }
@@ -696,6 +750,7 @@ function closeArtwork() {
   hubHeader.classList.remove('hidden');
   hubMain.classList.remove('hidden');
   bottomNav.classList.remove('hidden');
+  syncSnow();
   refreshCurrentView();
   streakCountEl.textContent = String(getDailyStreak());
 }
@@ -925,11 +980,17 @@ const snowflakes = Array.from({ length: 42 }, () => ({
 }));
 
 function syncSnow() {
-  const active = Boolean(settings.winterSnow);
+  const isColoringOpen = !coloringScreen.classList.contains('hidden');
+  const active = Boolean(settings.winterSnow) && !isColoringOpen;
   snowCanvas.classList.toggle('hidden', !active);
+  if (!active && snowRaf !== null) {
+    cancelAnimationFrame(snowRaf);
+    snowRaf = null;
+    return;
+  }
   if (active && !snowRaf) {
     const tick = () => {
-      if (!settings.winterSnow) {
+      if (!settings.winterSnow || !coloringScreen.classList.contains('hidden')) {
         snowRaf = null;
         return;
       }
