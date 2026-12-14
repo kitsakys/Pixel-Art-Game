@@ -12,6 +12,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: read
 
 jobs:
   generate-daily-art:
@@ -53,5 +54,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: '.'
+      - name: Wait for artifact indexing
+        run: sleep 5
       - id: deployment
         uses: actions/deploy-pages@v4
