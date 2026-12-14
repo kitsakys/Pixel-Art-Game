@@ -258,7 +258,7 @@ function getProgressPercent(art, progress) {
   return pct;
 }
 
-function createArtCard(art, progress, seenMap = null) {
+function createArtCard(art, progress, seenMap = null, customOpen = null) {
   const card = document.createElement('div');
   card.className = 'art-card';
   card.tabIndex = 0;
@@ -305,11 +305,12 @@ function createArtCard(art, progress, seenMap = null) {
   card.appendChild(info);
   card.tabIndex = 0;
   card.setAttribute('role', 'button');
-  card.addEventListener('click', () => openArtwork(art));
+  const handleOpen = () => (customOpen ? customOpen(art) : openArtwork(art));
+  card.addEventListener('click', handleOpen);
   card.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      openArtwork(art);
+      handleOpen();
     }
   });
   return card;
@@ -486,7 +487,8 @@ function renderAchievements(allProgress, customArts) {
 }
 
 function createDeletableArtCard(art, progress, onDelete) {
-  const card = createArtCard(art, progress);
+  const customOpen = progress?.completed ? () => openCompletedMiniMenu(art, progress) : null;
+  const card = createArtCard(art, progress, null, customOpen);
   const delBtn = document.createElement('button');
   delBtn.className = 'card-delete-btn';
   delBtn.title = 'Удалить работу';
@@ -913,9 +915,8 @@ document.getElementById('replay-timelapse-btn').addEventListener('click', () => 
   }, 24);
 });
 
-document.getElementById('save-png-btn').addEventListener('click', () => {
-  if (!game.art) return;
-  const art = game.art;
+function downloadArtworkPng(art) {
+  if (!art) return;
   const { cols, rows } = getArtDims(art);
   const scale = Math.max(8, Math.floor(512 / Math.max(cols, rows)));
   const off = document.createElement('canvas');
@@ -935,6 +936,44 @@ document.getElementById('save-png-btn').addEventListener('click', () => {
   link.href = off.toDataURL('image/png');
   link.click();
   showToast('Изображение сохранено!');
+}
+
+document.getElementById('save-png-btn').addEventListener('click', () => {
+  downloadArtworkPng(game.art);
+});
+
+const completedMenuModal = document.getElementById('completed-menu-modal');
+const miniMenuCanvas = document.getElementById('mini-menu-canvas');
+const miniMenuTitle = document.getElementById('mini-menu-title');
+let activeMiniMenuArt = null;
+
+function openCompletedMiniMenu(art, progress) {
+  activeMiniMenuArt = art;
+  miniMenuTitle.textContent = art.title;
+  renderArtworkThumbnail(miniMenuCanvas, art, progress);
+  completedMenuModal.classList.remove('hidden');
+}
+
+document.getElementById('close-mini-menu-btn').addEventListener('click', () => {
+  completedMenuModal.classList.add('hidden');
+});
+
+completedMenuModal.addEventListener('click', (e) => {
+  if (e.target === completedMenuModal) completedMenuModal.classList.add('hidden');
+});
+
+document.getElementById('mini-save-btn').addEventListener('click', () => {
+  if (!activeMiniMenuArt) return;
+  downloadArtworkPng(activeMiniMenuArt);
+  completedMenuModal.classList.add('hidden');
+});
+
+document.getElementById('mini-repeat-btn').addEventListener('click', () => {
+  if (!activeMiniMenuArt) return;
+  const art = activeMiniMenuArt;
+  completedMenuModal.classList.add('hidden');
+  deleteArtProgress(art.id);
+  openArtwork(art);
 });
 
 document.getElementById('restart-art-btn').addEventListener('click', () => {
@@ -1048,6 +1087,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!settingsModal.classList.contains('hidden')) {
     settingsModal.classList.add('hidden');
+  } else if (!completedMenuModal.classList.contains('hidden')) {
+    completedMenuModal.classList.add('hidden');
   } else if (!completionModal.classList.contains('hidden')) {
     clearInterval(timelapseTimer);
     completionModal.classList.add('hidden');
