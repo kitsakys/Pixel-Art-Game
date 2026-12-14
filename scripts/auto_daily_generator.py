@@ -448,28 +448,32 @@ def quantize_image_to_sticker(img: Image.Image, art_id: str, title: str, categor
 
 
 def generate_via_gemini_api(prompt: str, api_key: str) -> Image.Image | None:
-    # 1. Try Imagen 3 predict endpoint
-    imagen_url = f"https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key={api_key}"
-    imagen_payload = {
-        "instances": [{"prompt": prompt}],
-        "parameters": {"sampleCount": 1, "aspectRatio": "1:1"},
-    }
-    try:
-        req = urllib.request.Request(
-            imagen_url,
-            data=json.dumps(imagen_payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=45) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        b64 = data["predictions"][0]["bytesBase64Encoded"]
-        return Image.open(io.BytesIO(base64.b64decode(b64)))
-    except Exception as exc:
-        print(f"[auto_daily] Imagen endpoint failed: {exc}")
+    # 1. Try Imagen 4 predict endpoints
+    for imagen_model in ("imagen-4.0-fast-generate-001", "imagen-4.0-generate-001"):
+        imagen_url = f"https://generativelanguage.googleapis.com/v1beta/models/{imagen_model}:predict?key={api_key}"
+        imagen_payload = {
+            "instances": [{"prompt": prompt}],
+            "parameters": {"sampleCount": 1, "aspectRatio": "1:1"},
+        }
+        try:
+            req = urllib.request.Request(
+                imagen_url,
+                data=json.dumps(imagen_payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            b64 = data["predictions"][0]["bytesBase64Encoded"]
+            return Image.open(io.BytesIO(base64.b64decode(b64)))
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")[:300]
+            print(f"[auto_daily] {imagen_model} failed ({exc.code}): {body}")
+        except Exception as exc:
+            print(f"[auto_daily] {imagen_model} failed: {exc}")
 
-    # 2. Fallback to Gemini native image generation models
-    for model in ("gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"):
+    # 2. Fallback to Gemini native image generation model
+    for model in ("gemini-2.5-flash-image",):
         gem_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
         gem_payload = {
             "contents": [{"parts": [{"text": prompt}]}],
@@ -489,6 +493,9 @@ def generate_via_gemini_api(prompt: str, api_key: str) -> Image.Image | None:
                     inline = part.get("inlineData") or part.get("inline_data")
                     if inline and inline.get("data"):
                         return Image.open(io.BytesIO(base64.b64decode(inline["data"])))
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")[:300]
+            print(f"[auto_daily] {model} failed ({exc.code}): {body}")
         except Exception as exc:
             print(f"[auto_daily] {model} failed: {exc}")
 
