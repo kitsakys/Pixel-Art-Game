@@ -1,0 +1,657 @@
+import { soundEngine, triggerHaptic } from './audio.js?v=21';
+import { getArtProgress, saveArtProgress, loadBoosters, consumeBooster } from './storage.js?v=21';
+
+export class PixelColoringGame {
+  constructor(canvas, callbacks) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.callbacks = callbacks;
+
+    this.art = null;
+    this.cols = 0;
+    this.rows = 0;
+    this.filled = [];
+    this.history = [];
+    this.selectedColor = 0;
+    this.activeTool = null; // null | 'wand' | 'bomb'
+    this.settings = {};
+
+    // Camera state
+    this.scale = 1;
+    this.offsetX = 0;
+    this.offsetY = 0;
+    this.baseCellSize = 28;
+
+    // Interaction state
+    this.isPainting = false;
+    this.isPanning = false;
+    this.lastPointer = { x: 0, y: 0 };
+    this.pointers = new Map();
+    this.lastPinchDist = null;
+    this.pulseCell = null;
+    this.pulseUntil = 0;
+    this.rafId = null;
+    this.persistTimer = null;
+    this.pendingAutoNext = false;
+
+    this._bindEvents();
+  }
+
+  setSettings(settings) {
+    this.settings = settings;
+    this.requestRender();
+  }
+
+  loadArtwork(art) {
+    this.art = art;
+    this.cols = art.cols || art.size;
+    this.rows = art.rows || art.size;
+
+    const saved = getArtProgress(art.id);
+    if (
+      saved &&
+      Array.isArray(saved.filled) &&
+      saved.filled.length === this.rows &&
+      saved.filled[0]?.length === this.cols
+    ) {
+      this.filled = saved.filled.map((row) => [...row]);
+      this.history = Array.isArray(saved.history) ? [...saved.history] : [];
+    } else {
+      this.filled = Array.from({ length: this.rows }, (_, r) =>
+        Array.from({ length: this.cols }, (__, c) => this.art.grid[r][c] === -1)
+      );
+      this.history = [];
+    }
+
+    this.activeTool = null;
+    this.selectedColor = this._findFirstUncompletedColor() ?? 0;
+    this.resetCamera();
+    this.callbacks.onPaletteSync?.();
+    this.callbacks.onBoostersSync?.();
+    this.callbacks.onToolChange?.(null);
+    this._emitProgress(false);
+    this.requestRender();
+  }
+
+  resetProgress() {
+    if (!this.art) return;
+    this.filled = Array.from({ length: this.rows }, (_, r) =>
+      Array.from({ length: this.cols }, (__, c) => this.art.grid[r][c] === -1)
+    );
+    this.history = [];
+    this.activeTool = null;
+    this.selectedColor = 0;
+    this._persist();
+    this.callbacks.onPaletteSync?.();
+    this.callbacks.onToolChange?.(null);
+    this._emitProgress(false);
+    this.requestRender();
+  }
+
+  resetCamera() {
+    if (!this.art) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const w = rect.width || 600;
+    const h = rect.height || 500;
+    const gridW = this.cols * this.baseCellSize;
+    const gridH = this.rows * this.baseCellSize;
+    const fitScale = Math.min((w * 0.86) / gridW, (h * 0.86) / gridH);
+    this.scale = Math.max(0.05, Math.min(2.4, fitScale));
+    this.offsetX = (w - gridW * this.scale) / 2;
+    this.offsetY = (h - gridH * this.scale) / 2;
+    this.requestRender();
+  }
+
+  zoomBy(factor, cx = null, cy = null) {
+    const rect = this.canvas.getBoundingClientRect();
+    const pivotX = cx ?? rect.width / 2;
+    const pivotY = cy ?? rect.height / 2;
+
+    const newScale = Math.max(0.05, Math.min(8, this.scale * factor));
+    const ratio = newScale / this.scale;
+    this.offsetX = pivotX - (pivotX - this.offsetX) * ratio;
+    this.offsetY = pivotY - (pivotY - this.offsetY) * ratio;
+    this.scale = newScale;
+    this.requestRender();
+  }
+
+  selectColor(idx) {
+    this.selectedColor = idx;
+    this.requestRender();
+  }
+
+  setTool(tool) {
+    if (tool) {
+      const boosters = loadBoosters();
+      if ((boosters[tool] ?? 0) <= 0) {
+        this.callbacks.onBoosterEmpty?.(tool);
+        return;
+      }
+    }
+    this.activeTool = this.activeTool === tool ? null : tool;
+    this.callbacks.onToolChange?.(this.activeTool);
+  }
+
+  useHint() {
+    if (!this.art) return;
+    const boosters = loadBoosters();
+    if ((boosters.hint ?? 0) <= 0) {
+      this.callbacks.onBoosterEmpty?.('hint');
+      return;
+    }
+
+    let targetColor = this.selectedColor;
+    if (this.isColorCompleted(targetColor)) {
+      const next = this._findFirstUncompletedColor();
+      if (next === null) return;
+      targetColor = next;
+      this.selectedColor = next;
+      this.callbacks.onPaletteSync?.();
+    }
+
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        if (!this.filled[r][c] && this.art.grid[r][c] === targetColor) {
+          if (!consumeBooster('hint')) return;
+          this.callbacks.onBoostersSync?.();
+          this._focusCell(r, c);
+          this.pulseCell = { r, c };
+          this.pulseUntil = performance.now() + 1800;
+          this.requestRender();
+          soundEngine.playPop(this.settings.sound, 4);
+          return;
+        }
+      }
+    }
+  }
+
+  _focusCell(r, c) {
+    const rect = this.canvas.getBoundingClientRect();
+    const minZoom = 1.6;
+    if (this.scale < minZoom) {
+      this.scale = minZoom;
+    }
+    const cellPx = this.baseCellSize * this.scale;
+    this.offsetX = rect.width / 2 - (c + 0.5) * cellPx;
+    this.offsetY = rect.height / 2 - (r + 0.5) * cellPx;
+  }
+
+  isColorCompleted(colorIdx) {
+    if (!this.art) return false;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        if (this.art.grid[r][c] === colorIdx && !this.filled[r][c]) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  _findFirstUncompletedColor() {
+    if (!this.art) return null;
+    for (let i = 0; i < this.art.palette.length; i++) {
+      if (!this.isColorCompleted(i)) return i;
+    }
+    return null;
+  }
+
+  _screenToCell(clientX, clientY) {
+    if (!this.art) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const cellPx = this.baseCellSize * this.scale;
+    const c = Math.floor((x - this.offsetX) / cellPx);
+    const r = Math.floor((y - this.offsetY) / cellPx);
+    if (r < 0 || c < 0 || r >= this.rows || c >= this.cols) return null;
+    return { r, c };
+  }
+
+  _fillSingleCell(r, c, isTap = false) {
+    if (!this.art) return false;
+    const targetColor = this.art.grid[r][c];
+
+    if (!this.filled[r][c] && targetColor !== this.selectedColor) {
+      if (isTap) {
+        soundEngine.playError(this.settings.sound);
+      }
+      return false;
+    }
+
+    if (this.filled[r][c] && targetColor !== this.selectedColor && targetColor !== -1) {
+      return false;
+    }
+
+    // Smart 2x2 matching brush: fills matching selectedColor cells in 2x2 around cursor
+    let filledCount = 0;
+    for (let dr = 0; dr <= 1; dr++) {
+      for (let dc = 0; dc <= 1; dc++) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (
+          nr >= 0 &&
+          nr < this.rows &&
+          nc >= 0 &&
+          nc < this.cols &&
+          !this.filled[nr][nc] &&
+          this.art.grid[nr][nc] === this.selectedColor
+        ) {
+          this.filled[nr][nc] = true;
+          this.history.push([nr, nc]);
+          filledCount++;
+        }
+      }
+    }
+
+    if (filledCount > 0) {
+      soundEngine.playPop(this.settings.sound, this.history.length);
+      triggerHaptic(this.settings.haptics, 8);
+      this._afterCellsFilled();
+      return true;
+    }
+    return false;
+  }
+
+  _applyWand(startR, startC) {
+    if (!this.art) return;
+    const targetColor = this.art.grid[startR][startC];
+    if (targetColor === -1 || this.filled[startR][startC]) {
+      this.activeTool = null;
+      this.callbacks.onToolChange?.(null);
+      return;
+    }
+    if (!consumeBooster('wand')) {
+      this.activeTool = null;
+      this.callbacks.onToolChange?.(null);
+      this.callbacks.onBoosterEmpty?.('wand');
+      return;
+    }
+
+    // 8-directional flood-fill across all uncolored cells of the same color region
+    const queue = [[startR, startC]];
+    const visited = new Set([`${startR},${startC}`]);
+    let count = 0;
+    let head = 0;
+
+    while (head < queue.length && count < 50000) {
+      const [r, c] = queue[head++];
+      if (this.art.grid[r][c] !== targetColor || this.filled[r][c]) continue;
+      this.filled[r][c] = true;
+      this.history.push([r, c]);
+      count++;
+
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr >= 0 && nr < this.rows && nc >= 0 && nc < this.cols) {
+            const key = `${nr},${nc}`;
+            if (
+              !visited.has(key) &&
+              !this.filled[nr][nc] &&
+              this.art.grid[nr][nc] === targetColor
+            ) {
+              visited.add(key);
+              queue.push([nr, nc]);
+            }
+          }
+        }
+      }
+    }
+
+    this.callbacks.onBoostersSync?.();
+    if (count > 0) {
+      soundEngine.playColorDone(this.settings.sound);
+      triggerHaptic(this.settings.haptics, 20);
+      this._afterCellsFilled(true);
+    }
+    this.activeTool = null;
+    this.callbacks.onToolChange?.(null);
+  }
+
+  _applyBomb(centerR, centerC) {
+    if (!this.art) return;
+
+    // Collect target cells in 9x9 circular radius (radius 4.5) before consuming booster
+    const targets = [];
+    const radius = 4;
+    for (let r = Math.max(0, centerR - radius); r <= Math.min(this.rows - 1, centerR + radius); r++) {
+      for (let c = Math.max(0, centerC - radius); c <= Math.min(this.cols - 1, centerC + radius); c++) {
+        if ((r - centerR) * (r - centerR) + (c - centerC) * (c - centerC) <= 20.5) {
+          if (!this.filled[r][c] && this.art.grid[r][c] !== -1) {
+            targets.push([r, c]);
+          }
+        }
+      }
+    }
+
+    if (targets.length === 0) {
+      this.activeTool = null;
+      this.callbacks.onToolChange?.(null);
+      return;
+    }
+
+    if (!consumeBooster('bomb')) {
+      this.activeTool = null;
+      this.callbacks.onToolChange?.(null);
+      this.callbacks.onBoosterEmpty?.('bomb');
+      return;
+    }
+
+    for (const [r, c] of targets) {
+      this.filled[r][c] = true;
+      this.history.push([r, c]);
+    }
+
+    this.callbacks.onBoostersSync?.();
+    soundEngine.playColorDone(this.settings.sound);
+    triggerHaptic(this.settings.haptics, 25);
+    this._afterCellsFilled(true);
+    this.activeTool = null;
+    this.callbacks.onToolChange?.(null);
+  }
+
+  _afterCellsFilled(skipColorDoneSound = false) {
+    if (this.isColorCompleted(this.selectedColor)) {
+      if (!skipColorDoneSound) {
+        soundEngine.playColorDone(this.settings.sound);
+      }
+      if (this.settings.autoNext) {
+        if (this.isPainting) {
+          this.pendingAutoNext = true;
+          this.isPainting = false;
+        } else {
+          const next = this._findFirstUncompletedColor();
+          if (next !== null) {
+            this.selectedColor = next;
+          }
+        }
+      }
+    }
+
+    const { total, done } = this._getCounts();
+    if (total > 0 && done === total) {
+      this.flushPersist();
+    } else {
+      this._schedulePersist();
+    }
+    this.callbacks.onPaletteSync?.();
+    this._emitProgress(true);
+    this.requestRender();
+  }
+
+  _schedulePersist() {
+    if (this.persistTimer) return;
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      this._persist();
+    }, 250);
+  }
+
+  flushPersist() {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
+    this._persist();
+  }
+
+  _persist() {
+    if (!this.art) return;
+    const { total, done } = this._getCounts();
+    saveArtProgress(this.art.id, {
+      filled: this.filled,
+      history: this.history,
+      completed: done === total && total > 0,
+    });
+  }
+
+  _getCounts() {
+    if (!this.art) return { total: 0, done: 0 };
+    let total = 0;
+    let done = 0;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        if (this.art.grid[r][c] === -1) continue;
+        total++;
+        if (this.filled[r][c]) done++;
+      }
+    }
+    return { total, done };
+  }
+
+  _emitProgress(canComplete) {
+    const { total, done } = this._getCounts();
+    const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+    const completed = total > 0 && done === total;
+    this.callbacks.onProgress?.(percent, completed && canComplete);
+    if (completed && canComplete) {
+      soundEngine.playComplete(this.settings.sound);
+      triggerHaptic(this.settings.haptics, 40);
+    }
+  }
+
+  _bindEvents() {
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    this.canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = this.canvas.getBoundingClientRect();
+      const factor = e.deltaY < 0 ? 1.14 : 0.88;
+      this.zoomBy(factor, e.clientX - rect.left, e.clientY - rect.top);
+    }, { passive: false });
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported or pointer already ended
+      }
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (this.pointers.size === 2) {
+        this.isPainting = false;
+        this.isPanning = true;
+        this.lastPinchDist = this._getPinchDist();
+        return;
+      }
+
+      if (e.button === 1 || e.button === 2 || e.shiftKey) {
+        this.isPanning = true;
+        this.lastPointer = { x: e.clientX, y: e.clientY };
+        return;
+      }
+
+      const cell = this._screenToCell(e.clientX, e.clientY);
+      if (this.activeTool === 'wand' && cell) {
+        this._applyWand(cell.r, cell.c);
+        return;
+      }
+      if (this.activeTool === 'bomb' && cell) {
+        this._applyBomb(cell.r, cell.c);
+        return;
+      }
+
+      if (cell) {
+        this.isPainting = true;
+        this._fillSingleCell(cell.r, cell.c, true);
+      } else {
+        this.isPanning = true;
+        this.lastPointer = { x: e.clientX, y: e.clientY };
+      }
+    });
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (this.pointers.has(e.pointerId)) {
+        this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (this.pointers.size === 2) {
+        const dist = this._getPinchDist();
+        if (this.lastPinchDist && dist) {
+          const factor = dist / this.lastPinchDist;
+          const pts = Array.from(this.pointers.values());
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+          const rect = this.canvas.getBoundingClientRect();
+          this.zoomBy(factor, midX - rect.left, midY - rect.top);
+        }
+        this.lastPinchDist = dist;
+        return;
+      }
+
+      if (this.isPanning) {
+        const dx = e.clientX - this.lastPointer.x;
+        const dy = e.clientY - this.lastPointer.y;
+        this.offsetX += dx;
+        this.offsetY += dy;
+        this.lastPointer = { x: e.clientX, y: e.clientY };
+        this.requestRender();
+        return;
+      }
+
+      if (this.isPainting && this.settings.dragPaint) {
+        const cell = this._screenToCell(e.clientX, e.clientY);
+        if (cell) {
+          this._fillSingleCell(cell.r, cell.c, false);
+        }
+      }
+    });
+
+    const endPointer = (e) => {
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size < 2) {
+        this.lastPinchDist = null;
+      }
+      if (this.pointers.size === 1 && this.isPanning) {
+        const remaining = Array.from(this.pointers.values())[0];
+        this.lastPointer = { x: remaining.x, y: remaining.y };
+      }
+      if (this.pointers.size === 0) {
+        this.isPainting = false;
+        this.isPanning = false;
+        if (this.pendingAutoNext) {
+          this.pendingAutoNext = false;
+          const next = this._findFirstUncompletedColor();
+          if (next !== null) {
+            this.selectedColor = next;
+            this.callbacks.onPaletteSync?.();
+            this.requestRender();
+          }
+        }
+        this.flushPersist();
+      }
+    };
+
+    this.canvas.addEventListener('pointerup', endPointer);
+    this.canvas.addEventListener('pointercancel', endPointer);
+    window.addEventListener('resize', () => this.requestRender());
+  }
+
+  _getPinchDist() {
+    const pts = Array.from(this.pointers.values());
+    if (pts.length < 2) return null;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
+  requestRender() {
+    if (this.rafId) return;
+    this.rafId = requestAnimationFrame(() => {
+      this.rafId = null;
+      this.render();
+    });
+  }
+
+  render() {
+    if (!this.art) return;
+    const dpr = window.devicePixelRatio || 1;
+    const rect = this.canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+
+    if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) {
+      this.canvas.width = Math.floor(w * dpr);
+      this.canvas.height = Math.floor(h * dpr);
+    }
+
+    const ctx = this.ctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const cellPx = this.baseCellSize * this.scale;
+    const boardW = this.cols * cellPx;
+    const boardH = this.rows * cellPx;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.14)';
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(this.offsetX, this.offsetY, boardW, boardH);
+    ctx.restore();
+
+    const showNumbers = cellPx >= 13;
+    const showGrid = this.settings.showGrid && cellPx >= 8;
+    const highlightActive = this.settings.highlightActive;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const fontSize = Math.max(9, Math.min(18, Math.floor(cellPx * 0.48)));
+    ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+
+    for (let r = 0; r < this.rows; r++) {
+      const y = this.offsetY + r * cellPx;
+      if (y + cellPx < 0 || y > h) continue;
+
+      for (let c = 0; c < this.cols; c++) {
+        const x = this.offsetX + c * cellPx;
+        if (x + cellPx < 0 || x > w) continue;
+
+        const colorIdx = this.art.grid[r][c];
+        if (colorIdx === -1) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
+          continue;
+        }
+        const isFilled = this.filled[r][c];
+
+        if (isFilled) {
+          ctx.fillStyle = this.art.palette[colorIdx];
+          ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
+        } else {
+          const isTarget = highlightActive && colorIdx === this.selectedColor;
+          // Medium-dark gray highlight so target numbers stand out clearly from any palette
+          ctx.fillStyle = isTarget ? '#9aa3b2' : '#f8fafc';
+          ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
+
+          if (showNumbers) {
+            ctx.fillStyle = isTarget ? '#111827' : '#64748b';
+            ctx.fillText(String(colorIdx + 1), x + cellPx / 2, y + cellPx / 2 + 0.5);
+          }
+        }
+
+        if (showGrid) {
+          ctx.strokeStyle = isFilled ? 'rgba(0,0,0,0.06)' : 'rgba(148,163,184,0.35)';
+          ctx.lineWidth = 0.75;
+          ctx.strokeRect(x, y, cellPx, cellPx);
+        }
+      }
+    }
+
+    if (this.pulseCell && performance.now() < this.pulseUntil) {
+      const { r, c } = this.pulseCell;
+      const px = this.offsetX + (c + 0.5) * cellPx;
+      const py = this.offsetY + (r + 0.5) * cellPx;
+      const t = (performance.now() % 600) / 600;
+      ctx.save();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(px, py, cellPx * (0.6 + t * 0.45), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      this.requestRender();
+    }
+  }
+}

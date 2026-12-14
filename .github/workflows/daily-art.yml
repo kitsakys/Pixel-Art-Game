@@ -1,0 +1,57 @@
+name: Daily Pixel Art & Deploy to Pages
+
+on:
+  schedule:
+    # Runs every day at 00:05 UTC (03:05 MSK) in the cloud even when PC is off
+    - cron: '5 0 * * *'
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  generate-daily-art:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install pillow numpy
+
+      - name: Generate today's daily artwork
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/auto_daily_generator.py --days 1
+
+      - name: Commit updated daily-stickers.js if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet js/daily-stickers.js; then
+            git add js/daily-stickers.js
+            git commit -m "chore: auto-generate daily pixel art"
+            git push
+          fi
+
+  deploy-pages:
+    needs: generate-daily-art
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,15 @@
+# Local caches, raw downloads, and backups
+backup_assets/
+assets_raw/
+assets_clean/
+assets_pixelfood_cache/
+assets_twemoji_cache/
+daily_inbox/
+__pycache__/
+*.pyc
+
+# Local dev HTTPS certs & server
+certs/
+server_https.py
+.DS_Store
+Thumbs.db
