@@ -549,12 +549,10 @@ export class PixelColoringGame {
           this.isPanning = false;
           this.isPainting = true;
           this.lastPaintedCell = pending.cell;
-          triggerHaptic(this.settings.haptics, 20);
-          this.pulseCell = pending.cell;
-          this.pulseUntil = performance.now() + 340;
+          triggerHaptic(this.settings.haptics, 12);
           this._fillSingleCell(pending.cell.r, pending.cell.c, true);
           this.requestRender();
-        }, 180);
+        }, 80);
         return;
       }
 
