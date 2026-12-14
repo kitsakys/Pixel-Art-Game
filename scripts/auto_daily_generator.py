@@ -32,14 +32,18 @@ DAILY_JS_PATH = os.path.join(ROOT, "js", "daily-stickers.js")
 INBOX_DIR = os.path.join(ROOT, "daily_inbox")
 PROCESSED_DIR = os.path.join(INBOX_DIR, "processed")
 
-STICKER_SIZES = (240, 300)
-LANDSCAPE_SIZES = (300, 320)
+STICKER_SIZES = (128, 150, 176, 200)
+LANDSCAPE_SIZES = (160, 180, 200)
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 try:
     from pixel_compiler import fix_interior_holes as _raw_fix_interior_holes
 except ImportError:
     _raw_fix_interior_holes = None
+try:
+    from adaptive_optimize_catalog import choose_optimal_size
+except ImportError:
+    choose_optimal_size = None
 
 
 def fix_interior_holes(art):
@@ -271,7 +275,7 @@ def quantize_image_to_art(
     title: str,
     category: str,
     date_key: str,
-    target_size: int = 48,
+    target_size: int | None = None,
     max_colors: int | None = None,
     is_landscape: bool = False,
 ):
@@ -282,6 +286,13 @@ def quantize_image_to_art(
     """
     if max_colors is None:
         max_colors = 20 if is_landscape else 18
+
+    if target_size is None:
+        pool = LANDSCAPE_SIZES if is_landscape else STICKER_SIZES
+        if choose_optimal_size is not None:
+            target_size = choose_optimal_size(img, candidates=pool, is_landscape=is_landscape)
+        else:
+            target_size = pool[-1]
 
     if is_landscape:
         rgba = img.convert("RGBA")
@@ -546,7 +557,7 @@ def main():
             title=title,
             category=month_theme,
             date_key=date_key,
-            target_size=target_size,
+            target_size=args.size,
             is_landscape=is_landscape,
         )
         stickers.append(art)
