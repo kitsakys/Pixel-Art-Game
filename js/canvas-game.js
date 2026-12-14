@@ -1,5 +1,5 @@
 import { soundEngine, triggerHaptic } from './audio.js?v=38';
-import { getArtProgress, saveArtProgress, loadBoosters, consumeBooster } from './storage.js?v=29';
+import { getArtProgress, saveArtProgress, deleteArtProgress, loadBoosters, consumeBooster } from './storage.js?v=42';
 
 export class PixelColoringGame {
   constructor(canvas, callbacks) {
@@ -447,6 +447,10 @@ export class PixelColoringGame {
   _persist() {
     if (!this.art) return;
     const { total, done } = this._getCounts();
+    if (this.history.length === 0 && done === 0) {
+      deleteArtProgress(this.art.id);
+      return;
+    }
     saveArtProgress(this.art.id, {
       filled: this.filled,
       history: this.history,
@@ -758,7 +762,7 @@ export class PixelColoringGame {
     const showNumbers = cellPx >= 11.7;
     const highlightActive = this.settings.highlightActive;
 
-    if (cellPx < 6) {
+    if (cellPx < 11.7) {
       if (this._overviewDirty || this._overviewCanvas.width !== this.cols || this._overviewCanvas.height !== this.rows) {
         this._overviewCanvas.width = this.cols;
         this._overviewCanvas.height = this.rows;

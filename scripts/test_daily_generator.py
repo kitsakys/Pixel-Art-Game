@@ -67,7 +67,7 @@ def test_auto_daily_generator_sizes_and_quantizer():
         Image.fromarray(arr), "test_l", "Test Landscape", "Тест", "2026-12-98",
         target_size=None, max_colors=24, is_landscape=True
     )
-    assert 160 <= land_art["cols"] <= 200 and land_art["cols"] == land_art["rows"]
+    assert 96 <= land_art["cols"] <= 200 and land_art["cols"] == land_art["rows"]
     assert len(land_art["palette"]) >= 12, f"Too few landscape colors: {len(land_art['palette'])}"
     holes = sum(1 for row in land_art["grid"] for v in row if v == -1)
     assert holes == 0, f"Landscape should have 0 holes, got {holes}"
@@ -79,8 +79,8 @@ def test_browser_generators_js():
         src = f.read()
     tail = src.split("export function generateDailyArtwork", 1)[1]
     assert "drawShadedSticker" not in tail, "generateDailyArtwork must not use primitive 32x32 drawShadedSticker"
-    assert "[150, 176, 200]" in tail, "Fallback generator should use [150, 176, 200] multi-layer landscapes"
-    print("[PASS] js/generators.js: primitive 32x32 fallback removed; uses 150-200px multi-layer 16-color landscapes.")
+    assert "[96, 112, 128]" in tail, "Fallback generator should use [96, 112, 128] multi-layer landscapes"
+    print("[PASS] js/generators.js: primitive 32x32 fallback removed; uses 96-128px multi-layer 16-color landscapes.")
 
 
 if __name__ == "__main__":

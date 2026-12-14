@@ -15,11 +15,11 @@ import {
   saveUnlockedAchievements,
   loadSeenNewArts,
   markArtSeen,
-} from './storage.js?v=32';
-import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=41';
-import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=41';
+} from './storage.js?v=42';
+import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=42';
+import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=42';
 import { imageToPixelArt } from './quantizer.js?v=29';
-import { PixelColoringGame } from './canvas-game.js?v=38';
+import { PixelColoringGame } from './canvas-game.js?v=42';
 
 const MONTHS_RU = [
   'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -534,13 +534,15 @@ function renderMyWorks() {
     }
   }
 
-  // 2. Коллекция с сайта (library & daily started/completed)
+  // 2. Коллекция с сайта (library & daily started/completed with >= 1 painted pixel)
+  const hasStartedWork = (p) =>
+    Boolean(p && (p.completed || (Array.isArray(p.history) && p.history.length > 0)));
   const siteMap = new Map();
   for (const art of libraryArtworks) {
-    if (allProgress[art.id]) siteMap.set(art.id, art);
+    if (hasStartedWork(allProgress[art.id])) siteMap.set(art.id, art);
   }
   for (const key of Object.keys(allProgress)) {
-    if (key.startsWith('daily-') && !siteMap.has(key)) {
+    if (key.startsWith('daily-') && !siteMap.has(key) && hasStartedWork(allProgress[key])) {
       siteMap.set(key, generateDailyArtwork(key.replace('daily-', '')));
     }
   }
@@ -1080,3 +1082,8 @@ syncSettingsUI();
 syncSnow();
 streakCountEl.textContent = String(getDailyStreak());
 renderLibrary();
+
+window.addEventListener('pagehide', () => game.flushPersist());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') game.flushPersist();
+});

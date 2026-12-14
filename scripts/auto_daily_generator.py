@@ -33,7 +33,7 @@ INBOX_DIR = os.path.join(ROOT, "daily_inbox")
 PROCESSED_DIR = os.path.join(INBOX_DIR, "processed")
 
 STICKER_SIZES = (128, 150, 176, 200)
-LANDSCAPE_SIZES = (160, 180, 200)
+LANDSCAPE_SIZES = (96, 112, 128)
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 try:
