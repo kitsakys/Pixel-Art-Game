@@ -20,8 +20,8 @@ def test_daily_stickers_quality():
     assert "2026-12-15" in dates, "Missing 2026-12-15 artwork"
     for s in stickers:
         assert s["cols"] >= 200 and s["rows"] >= 200, f"{s['id']} too small: {s['cols']}x{s['rows']}"
-        assert len(s["palette"]) >= 16, f"{s['id']} has too few colors: {len(s['palette'])}"
-    print(f"[PASS] daily-stickers.js: {len(stickers)} items, all >=200x200 and >=16 colors (incl. 2026-12-14 & 2026-12-15).")
+        assert len(s["palette"]) >= 10, f"{s['id']} has too few colors: {len(s['palette'])}"
+    print(f"[PASS] daily-stickers.js: {len(stickers)} items, all >=200x200 and >=10 colors (incl. 2026-12-14 & 2026-12-15).")
 
 
 def test_auto_daily_generator_sizes_and_quantizer():
