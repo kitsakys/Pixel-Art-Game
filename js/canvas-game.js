@@ -29,7 +29,8 @@ export class PixelColoringGame {
     this.pointers = new Map();
     this.lastPinchDist = null;
     this.lastPaintedCell = null;
-    this.touchTap = null;
+    this.touchPending = null;
+    this.holdTimer = null;
     this.pulseCell = null;
     this.pulseUntil = 0;
     this.rafId = null;
@@ -482,6 +483,13 @@ export class PixelColoringGame {
       this.zoomBy(factor, e.clientX - rect.left, e.clientY - rect.top);
     }, { passive: false });
 
+    const clearHoldTimer = () => {
+      if (this.holdTimer) {
+        clearTimeout(this.holdTimer);
+        this.holdTimer = null;
+      }
+    };
+
     this.canvas.addEventListener('pointerdown', (e) => {
       try {
         this.canvas.setPointerCapture(e.pointerId);
@@ -491,7 +499,8 @@ export class PixelColoringGame {
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (this.pointers.size === 2) {
-        this.touchTap = null;
+        clearHoldTimer();
+        this.touchPending = null;
         this.isPainting = false;
         this.lastPaintedCell = null;
         this.isPanning = true;
@@ -517,11 +526,33 @@ export class PixelColoringGame {
         return;
       }
 
-      // Touch: 1-finger drag always pans immediately; tap (<= 8px) paints on pointerup
+      // Touch state machine (mobile Pixel Art standard):
+      // - Swipe (>12px before 210ms) => 1-finger Pan
+      // - Short tap (<=12px, <210ms) => Paint tapped cell
+      // - Hold 210ms (within 12px jitter tolerance) => Lock into continuous Paint mode (canvas stays still!)
       if (e.pointerType === 'touch') {
-        this.touchTap = cell ? { pointerId: e.pointerId, x: e.clientX, y: e.clientY, cell } : null;
-        this.isPanning = true;
+        if (!cell) {
+          this.isPanning = true;
+          this.lastPointer = { x: e.clientX, y: e.clientY };
+          return;
+        }
+        this.touchPending = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, cell };
         this.lastPointer = { x: e.clientX, y: e.clientY };
+        clearHoldTimer();
+        this.holdTimer = setTimeout(() => {
+          this.holdTimer = null;
+          if (!this.touchPending || this.pointers.size !== 1) return;
+          const pending = this.touchPending;
+          this.touchPending = null;
+          this.isPanning = false;
+          this.isPainting = true;
+          this.lastPaintedCell = pending.cell;
+          triggerHaptic(this.settings.haptics, 20);
+          this.pulseCell = pending.cell;
+          this.pulseUntil = performance.now() + 340;
+          this._fillSingleCell(pending.cell.r, pending.cell.c, true);
+          this.requestRender();
+        }, 210);
         return;
       }
 
@@ -561,10 +592,17 @@ export class PixelColoringGame {
         return;
       }
 
-      if (this.touchTap && e.pointerId === this.touchTap.pointerId) {
-        const moveDist = Math.hypot(e.clientX - this.touchTap.x, e.clientY - this.touchTap.y);
-        if (moveDist > 8) {
-          this.touchTap = null;
+      if (this.touchPending && e.pointerId === this.touchPending.pointerId) {
+        const dx = e.clientX - this.touchPending.x;
+        const dy = e.clientY - this.touchPending.y;
+        // 12 CSS px slop so natural fingertip jitter while holding does not cancel hold-to-paint
+        if (dx * dx + dy * dy > 144) {
+          clearHoldTimer();
+          this.lastPointer = { x: this.touchPending.x, y: this.touchPending.y };
+          this.touchPending = null;
+          this.isPanning = true;
+        } else {
+          return;
         }
       }
 
@@ -592,11 +630,17 @@ export class PixelColoringGame {
     });
 
     const endPointer = (e) => {
-      if (this.touchTap && e.pointerId === this.touchTap.pointerId) {
-        const tap = this.touchTap;
-        this.touchTap = null;
-        if (e.type === 'pointerup' && tap.cell) {
-          this._fillSingleCell(tap.cell.r, tap.cell.c, true);
+      try {
+        this.canvas.releasePointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore if already released
+      }
+      if (this.touchPending && e.pointerId === this.touchPending.pointerId) {
+        clearHoldTimer();
+        const pending = this.touchPending;
+        this.touchPending = null;
+        if (e.type === 'pointerup' && pending.cell) {
+          this._fillSingleCell(pending.cell.r, pending.cell.c, true);
         }
       }
       this.pointers.delete(e.pointerId);
@@ -609,7 +653,8 @@ export class PixelColoringGame {
         this.lastPointer = { x: remaining.x, y: remaining.y };
       }
       if (this.pointers.size === 0) {
-        this.touchTap = null;
+        clearHoldTimer();
+        this.touchPending = null;
         this.isPainting = false;
         this.isPanning = false;
         this.lastPaintedCell = null;
