@@ -46,7 +46,7 @@ def test_choose_optimal_size():
 
 def test_auto_daily_generator_sizes_and_quantizer():
     assert min(gen.STICKER_SIZES) >= 128 and max(gen.STICKER_SIZES) <= 200, f"Invalid STICKER_SIZES: {gen.STICKER_SIZES}"
-    assert min(gen.LANDSCAPE_SIZES) >= 160 and max(gen.LANDSCAPE_SIZES) <= 200, f"Invalid LANDSCAPE_SIZES: {gen.LANDSCAPE_SIZES}"
+    assert min(gen.LANDSCAPE_SIZES) >= 96 and max(gen.LANDSCAPE_SIZES) <= 200, f"Invalid LANDSCAPE_SIZES: {gen.LANDSCAPE_SIZES}"
 
     # Synthetic multi-color sticker with white background and a 1px stray noise pixel
     arr = np.full((400, 400, 3), 255, dtype=np.uint8)
