@@ -8,8 +8,9 @@ daily_inbox/
 __pycache__/
 *.pyc
 
-# Local dev HTTPS certs & server
+# Local dev HTTPS certs, scripts & server
 certs/
 server_https.py
+*.ps1
 .DS_Store
 Thumbs.db
