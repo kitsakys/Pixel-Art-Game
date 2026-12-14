@@ -928,6 +928,10 @@ canvas,
 .coloring-screen {
   position: fixed;
   inset: 0;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   background: var(--canvas-bg);
   z-index: 50;
   display: flex;
@@ -1176,12 +1180,19 @@ body.dark .cancel-tool-btn {
   border-top: 1px solid var(--border);
   padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
   z-index: 5;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .palette-strip {
   display: flex;
   gap: 10px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 4px 2px;
   scrollbar-width: thin;
 }
