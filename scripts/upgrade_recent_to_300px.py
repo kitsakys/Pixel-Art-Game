@@ -18,10 +18,10 @@ ROOT = r"D:\pop-pixel-game"
 CARDS_PATH = os.path.join(ROOT, "js", "cards-art.js")
 DAILY_PATH = os.path.join(ROOT, "js", "daily-stickers.js")
 
-BRAIN_DIR = r"C:\Users\kisa\.gemini\antigravity\brain\487099ce-9c86-4f02-bd21-dcd91790b0a3"
-CROPS_DIR = os.path.join(BRAIN_DIR, "scratch", "gem_crops")
-USER_DIR = r"C:\Users\kisa\Downloads\pixel"
-EVERYDAY_DIR = r"C:\Users\kisa\Downloads\pixel everyday"
+BRAIN_DIR = r"D:\pop-pixel-sources\ai_stickers"
+CROPS_DIR = os.path.join(BRAIN_DIR, "gem_crops")
+USER_DIR = r"D:\pop-pixel-sources\pixel"
+EVERYDAY_DIR = r"D:\pop-pixel-sources\pixel everyday"
 
 GEM_META = [
     (os.path.join(BRAIN_DIR, "kawaii_strawberry_milk_pixel_1797188570942.jpg"), "gem_strawmilk", "Клубничное молоко", "Еда", 300),
