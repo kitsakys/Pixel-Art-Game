@@ -1,4 +1,4 @@
-import { DAILY_STICKERS } from './daily-stickers.js?v=42';
+import { DAILY_STICKERS } from './daily-stickers.js?v=49';
 
 // Sticker palettes: [0:outline, 1:primaryDark, 2:primaryMid, 3:primaryLight, 4:secMid, 5:secLight, 6:whiteHighlight, 7:warmAccent]
 // Landscape palettes: [0:skyTop, 1:skyMid, 2:skyLow, 3:horizon, 4:celestial, 5:aurora/cloud, 6:farMtn, 7:midMtn, 8:nearMtn, 9:snow/ridge, 10:treeDark, 11:treeLight, 12:waterDark, 13:waterLight, 14:cabinWall, 15:windowGlow]
@@ -909,7 +909,7 @@ export function generateDailyArtwork(dateKey) {
       isDaily: true,
       dateKey,
       palette: [...exactMatch.palette],
-      grid: exactMatch.grid.map((row) => [...row]),
+      grid: Array.isArray(exactMatch.grid) ? exactMatch.grid.map((row) => [...row]) : undefined,
     };
   }
 
@@ -934,7 +934,11 @@ export function generateDailyArtwork(dateKey) {
       rows: base.rows,
       size: base.size,
       palette: [...base.palette],
-      grid: base.grid.map((row) => [...row]),
+      thumbCols: base.thumbCols,
+      thumbRows: base.thumbRows,
+      thumbRle: base.thumbRle,
+      dataFile: base.dataFile,
+      grid: Array.isArray(base.grid) ? base.grid.map((row) => [...row]) : undefined,
     };
   }
 

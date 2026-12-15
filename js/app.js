@@ -17,7 +17,7 @@ import {
   markArtSeen,
 } from './storage.js?v=42';
 import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=42';
-import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=46';
+import { getLibraryArtworks, LIBRARY_CATEGORIES, decodeRLE, ensureArtworkLoaded } from './library.js?v=49';
 import { imageToPixelArt } from './quantizer.js?v=29';
 import { PixelColoringGame } from './canvas-game.js?v=44';
 
@@ -162,8 +162,24 @@ function getProgressHash(progress) {
 }
 
 function renderArtworkThumbnail(canvas, art, progress) {
-  const { cols, rows } = getArtDims(art);
-  const hash = getProgressHash(progress);
+  const hasFullGrid = Array.isArray(art.grid) && art.grid.length > 0;
+  let sourceGrid = art.grid;
+  let { cols, rows } = getArtDims(art);
+
+  if (!hasFullGrid) {
+    if (!art._thumbGrid && art.thumbRle) {
+      art._thumbGrid = decodeRLE(art.thumbRle);
+    }
+    if (art._thumbGrid && art._thumbGrid.length > 0) {
+      sourceGrid = art._thumbGrid;
+      cols = art.thumbCols || sourceGrid[0].length;
+      rows = art.thumbRows || sourceGrid.length;
+    } else {
+      return;
+    }
+  }
+
+  const hash = `${getProgressHash(progress)}:${hasFullGrid ? 'f' : 't'}`;
   const cached = thumbnailCache.get(art.id);
   if (cached && cached.hash === hash && cached.canvas.width === cols && cached.canvas.height === rows) {
     canvas.width = cols;
@@ -176,10 +192,15 @@ function renderArtworkThumbnail(canvas, art, progress) {
   offscreen.width = cols;
   offscreen.height = rows;
   const octx = offscreen.getContext('2d');
-  const filled = progress?.filled;
+  const filled = hasFullGrid ? progress?.filled : null;
   const isDone = progress?.completed;
   const pct = getProgressPercent(art, progress);
   const showPartial = isDone || pct >= 5;
+
+  if (!hasFullGrid && showPartial && art.dataFile && !art._thumbFullRequested) {
+    art._thumbFullRequested = true;
+    ensureArtworkLoaded(art).then(() => renderArtworkThumbnail(canvas, art, progress)).catch(() => {});
+  }
 
   const palRgb = art.palette.map((hex) => {
     const rgb = hexToRgb(hex);
@@ -193,7 +214,7 @@ function renderArtworkThumbnail(canvas, art, progress) {
   let ptr = 0;
 
   for (let r = 0; r < rows; r++) {
-    const gridRow = art.grid[r];
+    const gridRow = sourceGrid[r];
     const filledRow = filled?.[r];
     for (let c = 0; c < cols; c++) {
       const idx = gridRow[c];
@@ -203,7 +224,7 @@ function renderArtworkThumbnail(canvas, art, progress) {
         data[ptr++] = 255;
         data[ptr++] = 255;
       } else {
-        const entry = palRgb[idx];
+        const entry = palRgb[idx] || { r: 200, g: 200, b: 200, gray: 180 };
         if (isDone || (showPartial && filledRow?.[c])) {
           data[ptr++] = entry.r;
           data[ptr++] = entry.g;
@@ -241,6 +262,21 @@ function getProgressPercent(art, progress) {
   const hash = getProgressHash(progress);
   const cached = progressPctCache.get(art.id);
   if (cached && cached.hash === hash) return cached.pct;
+
+  if (!Array.isArray(art.grid) || art.grid.length === 0) {
+    let filledCount = 0;
+    let totalApprox = 0;
+    for (let r = 0; r < progress.filled.length; r++) {
+      const row = progress.filled[r];
+      if (!row) continue;
+      totalApprox += row.length;
+      for (let c = 0; c < row.length; c++) {
+        if (row[c]) filledCount++;
+      }
+    }
+    if (filledCount === 0) return 0;
+    return Math.min(99, Math.max(1, Math.round((filledCount / Math.max(1, totalApprox * 0.6)) * 100)));
+  }
 
   const { cols, rows } = getArtDims(art);
   let total = 0;
@@ -762,7 +798,7 @@ createFromPhotoBtn.addEventListener('click', () => {
 });
 
 // --- COLORING SCREEN & PALETTE ---
-function openArtwork(art) {
+async function openArtwork(art) {
   if (art.isNew) {
     markArtSeen(art.id);
   }
@@ -772,6 +808,7 @@ function openArtwork(art) {
   hubMain.classList.add('hidden');
   bottomNav.classList.add('hidden');
   syncSnow();
+  await ensureArtworkLoaded(art);
   game.loadArtwork(art);
   paletteStrip.scrollLeft = 0;
 }
@@ -868,8 +905,32 @@ function drawCompletedPreview() {
   }
 }
 
+function launchCompletionConfetti() {
+  const layer = document.getElementById('completion-confetti');
+  if (!layer) return;
+  layer.innerHTML = '';
+  const colors = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#38bdf8', '#a855f7'];
+  const count = 28;
+  for (let i = 0; i < count; i++) {
+    const piece = document.createElement('span');
+    piece.className = 'confetti-piece';
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+    const dist = 110 + Math.random() * 145;
+    const tx = Math.round(Math.cos(angle) * dist);
+    const ty = Math.round(Math.sin(angle) * dist + 40);
+    const rot = Math.round((Math.random() - 0.5) * 540);
+    piece.style.background = colors[i % colors.length];
+    piece.style.setProperty('--tx', `${tx}px`);
+    piece.style.setProperty('--ty', `${ty}px`);
+    piece.style.setProperty('--rot', `${rot}deg`);
+    piece.style.animationDelay = `${(Math.random() * 0.14).toFixed(2)}s`;
+    layer.appendChild(piece);
+  }
+}
+
 function openCompletionModal() {
   drawCompletedPreview();
+  launchCompletionConfetti();
   const rewardBanner = document.getElementById('daily-reward-banner');
   if (game.art?.isDaily) {
     const reward = grantDailyCompletionReward(game.art.id);
@@ -985,10 +1046,12 @@ completedMenuModal.addEventListener('click', (e) => {
   if (e.target === completedMenuModal) completedMenuModal.classList.add('hidden');
 });
 
-document.getElementById('mini-save-btn').addEventListener('click', () => {
+document.getElementById('mini-save-btn').addEventListener('click', async () => {
   if (!activeMiniMenuArt) return;
-  downloadArtworkPng(activeMiniMenuArt);
+  const art = activeMiniMenuArt;
   completedMenuModal.classList.add('hidden');
+  await ensureArtworkLoaded(art);
+  downloadArtworkPng(art);
 });
 
 document.getElementById('mini-repeat-btn').addEventListener('click', () => {

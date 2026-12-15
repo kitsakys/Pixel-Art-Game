@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=48" />
+  <link rel="stylesheet" href="styles.css?v=49" />
 </head>
 <body>
   <canvas id="snow-canvas" class="snow-overlay hidden" aria-hidden="true"></canvas>
@@ -256,6 +256,7 @@
 
     <!-- COMPLETION MODAL -->
     <div id="completion-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="completion-heading">
+      <div class="confetti-layer" id="completion-confetti" aria-hidden="true"></div>
       <div class="modal-card completion-card">
         <button id="close-completion-btn" class="modal-close" aria-label="Закрыть">
           <img src="assets/icon_close.png" alt="" class="pixel-icon icon-sm" width="16" height="16" aria-hidden="true" />
@@ -387,6 +388,6 @@
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="js/app.js?v=46"></script>
+  <script type="module" src="js/app.js?v=49"></script>
 </body>
 </html>

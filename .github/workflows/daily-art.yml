@@ -24,6 +24,10 @@ jobs:
         with:
           python-version: '3.11'
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+
       - name: Install dependencies
         run: pip install pillow numpy
 
@@ -32,12 +36,15 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python scripts/auto_daily_generator.py --days 1 --library 6
 
+      - name: Pack artworks with Go RLE & lazy-loading
+        run: go run ./cmd/pack
+
       - name: Commit updated artworks if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet js/daily-stickers.js js/cards-art.js index.html; then
-            git add js/daily-stickers.js js/cards-art.js index.html js/app.js js/library.js js/generators.js
+          if ! git diff --quiet js/daily-stickers.js js/cards-art.js index.html data/; then
+            git add js/daily-stickers.js js/cards-art.js index.html js/app.js js/library.js js/generators.js data/
             git commit -m "chore: auto-generate daily and library pixel art"
             git push
           fi
