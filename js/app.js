@@ -972,7 +972,7 @@ function openCompletionModal() {
         <img src="assets/icon_booster_wand.png" alt="" class="pixel-icon icon-inline" width="18" height="18" aria-hidden="true" />
         <span>Заливка,</span>
         <span>+${Number(reward.bomb)}</span>
-        <img src="assets/icon_booster_bomb.png" alt="" class="pixel-icon icon-inline" width="18" height="18" aria-hidden="true" />
+        <img src="assets/icon_booster_bomb.png?v=54" alt="" class="pixel-icon icon-inline" width="18" height="18" aria-hidden="true" />
         <span>Бомба</span>
         ${reward.milestone ? `<span style="margin-left:6px;font-weight:800;">• ${reward.milestone}</span>` : ''}
       `;
