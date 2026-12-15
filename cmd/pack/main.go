@@ -207,6 +207,21 @@ func packJSFile(jsPath, prefix, outDir, webDirPrefix string) (int, int, int64, i
 	for i, item := range items {
 		gridRaw, hasGrid := item["grid"]
 		if !hasGrid {
+			// Ensure existing packed items also use full-resolution crisp thumbRle (no 48px downsampling)
+			dataFile := toString(item["dataFile"])
+			cols := toInt(item["cols"])
+			rows := toInt(item["rows"])
+			if dataFile != "" && (toInt(item["thumbCols"]) < cols || toInt(item["thumbRows"]) < rows) {
+				if rawArt, err := os.ReadFile(filepath.FromSlash(dataFile)); err == nil {
+					var payload ArtPayload
+					if err := json.Unmarshal(rawArt, &payload); err == nil && payload.RLE != "" {
+						item["thumbCols"] = payload.Cols
+						item["thumbRows"] = payload.Rows
+						item["thumbRle"] = payload.RLE
+						packedCount++
+					}
+				}
+			}
 			continue
 		}
 		grid, err := parseGrid(gridRaw)
@@ -231,6 +246,7 @@ func packJSFile(jsPath, prefix, outDir, webDirPrefix string) (int, int, int64, i
 			key = sanitizeKey(key)
 		}
 
+		fullRLE := encodeRLE(grid)
 		payload := ArtPayload{
 			ID:       toString(item["id"]),
 			DateKey:  toString(item["dateKey"]),
@@ -242,7 +258,7 @@ func packJSFile(jsPath, prefix, outDir, webDirPrefix string) (int, int, int64, i
 			Rows:     rows,
 			Size:     toInt(item["size"]),
 			Palette:  toStringSlice(item["palette"]),
-			RLE:      encodeRLE(grid),
+			RLE:      fullRLE,
 		}
 
 		artBytes, err := json.Marshal(payload)
@@ -254,11 +270,10 @@ func packJSFile(jsPath, prefix, outDir, webDirPrefix string) (int, int, int64, i
 			return 0, 0, 0, 0, err
 		}
 
-		tCols, tRows, thumbGrid := downsampleGrid(grid, 48)
 		delete(item, "grid")
-		item["thumbCols"] = tCols
-		item["thumbRows"] = tRows
-		item["thumbRle"] = encodeRLE(thumbGrid)
+		item["thumbCols"] = cols
+		item["thumbRows"] = rows
+		item["thumbRle"] = fullRLE
 		item["dataFile"] = webDirPrefix + "/" + key + ".json"
 		packedCount++
 	}
