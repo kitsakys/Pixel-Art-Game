@@ -8,6 +8,7 @@ import {
   deleteCustomArt,
   clearCompletedProgress,
   getDailyStreak,
+  recordDailyActivity,
   formatDateKey,
   loadBoosters,
   grantDailyCompletionReward,
@@ -15,11 +16,11 @@ import {
   saveUnlockedAchievements,
   loadSeenNewArts,
   markArtSeen,
-} from './storage.js?v=42';
+} from './storage.js?v=52';
 import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=51';
 import { getLibraryArtworks, LIBRARY_CATEGORIES, decodeRLE, ensureArtworkLoaded } from './library.js?v=51';
 import { imageToPixelArt } from './quantizer.js?v=29';
-import { PixelColoringGame } from './canvas-game.js?v=51';
+import { PixelColoringGame } from './canvas-game.js?v=52';
 
 const MONTHS_RU = [
   'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -46,6 +47,13 @@ const hubMain = document.getElementById('hub-main');
 const bottomNav = document.getElementById('bottom-nav');
 const coloringScreen = document.getElementById('coloring-screen');
 const streakCountEl = document.getElementById('streak-count');
+const dailyStreakPill = document.getElementById('daily-streak-pill');
+
+function updateStreakUI() {
+  const streak = getDailyStreak();
+  if (streakCountEl) streakCountEl.textContent = String(streak);
+  if (dailyStreakPill) dailyStreakPill.classList.toggle('active', streak > 0);
+}
 
 const categoryBar = document.getElementById('category-bar');
 const libraryGrid = document.getElementById('library-grid');
@@ -108,6 +116,8 @@ const game = new PixelColoringGame(gameCanvas, {
     coloringPercent.textContent = `${percent}%`;
     coloringProgressBar.style.width = `${percent}%`;
     if (justCompleted) {
+      recordDailyActivity();
+      updateStreakUI();
       openCompletionModal();
     }
   },
@@ -823,7 +833,7 @@ function closeArtwork() {
   bottomNav.classList.remove('hidden');
   syncSnow();
   refreshCurrentView();
-  streakCountEl.textContent = String(getDailyStreak());
+  updateStreakUI();
 }
 
 function renderPalette() {
@@ -1207,7 +1217,7 @@ bottomNav.addEventListener('click', (e) => {
 applyTheme();
 syncSettingsUI();
 syncSnow();
-streakCountEl.textContent = String(getDailyStreak());
+updateStreakUI();
 renderLibrary();
 
 window.addEventListener('pagehide', () => game.flushPersist());

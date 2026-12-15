@@ -7,6 +7,7 @@ const STORAGE_KEYS = {
   ACHIEVEMENTS: 'pop_pixel_achievements_v1',
   MILESTONES: 'pop_pixel_milestones_v1',
   SEEN_NEW: 'pop_pixel_seen_new_v1',
+  STREAK_DAYS: 'pop_pixel_streak_days_v1',
 };
 
 let _progressCache = null;
@@ -224,16 +225,45 @@ export function saveUnlockedAchievements(unlockedMap) {
   safeSetItem(STORAGE_KEYS.ACHIEVEMENTS, JSON.stringify(unlockedMap));
 }
 
+export function loadStreakDays() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.STREAK_DAYS);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordDailyActivity(date = new Date()) {
+  const key = formatDateKey(date);
+  const days = loadStreakDays();
+  if (!days.includes(key)) {
+    days.push(key);
+    if (days.length > 400) {
+      days.splice(0, days.length - 400);
+    }
+    safeSetItem(STORAGE_KEYS.STREAK_DAYS, JSON.stringify(days));
+  }
+}
+
 export function getDailyStreak() {
   const all = loadAllProgress();
+  const activeDays = new Set(loadStreakDays());
+  for (const k of Object.keys(all)) {
+    if (k.startsWith('daily-') && all[k]?.completed) {
+      activeDays.add(k.slice(6));
+    }
+  }
+
   const today = new Date();
   let streak = 0;
 
   for (let i = 0; i < 365; i++) {
     const d = new Date(today);
     d.setDate(today.getDate() - i);
-    const key = `daily-${formatDateKey(d)}`;
-    if (all[key]?.completed) {
+    const dateKey = formatDateKey(d);
+    if (activeDays.has(dateKey)) {
       streak++;
     } else if (i === 0) {
       continue;
