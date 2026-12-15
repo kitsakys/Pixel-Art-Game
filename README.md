@@ -19,4 +19,5 @@
 - `js/generators.js`, `js/daily-stickers.js` — ежедневный гибридный генератор
 - `js/quantizer.js` — конвертер пользовательских фото в пиксель-арт
 - `scripts/auto_daily_generator.py` — авто-генерация и чистка ежедневных стикеров
+- `cmd/pack/main.go` — Go-упаковщик картинок (RLE-сжатие и ленивая загрузка)
 - `.github/workflows/daily-art.yml` — автообновление картинки дня и деплой на GitHub Pages
