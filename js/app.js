@@ -17,7 +17,7 @@ import {
   markArtSeen,
 } from './storage.js?v=42';
 import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=42';
-import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=45';
+import { getLibraryArtworks, LIBRARY_CATEGORIES } from './library.js?v=46';
 import { imageToPixelArt } from './quantizer.js?v=29';
 import { PixelColoringGame } from './canvas-game.js?v=44';
 
@@ -53,6 +53,7 @@ const dailyHero = document.getElementById('daily-hero');
 const dailyMonthTitle = document.getElementById('daily-month-title');
 const dailyCalendarGrid = document.getElementById('daily-calendar-grid');
 const achievementsShelf = document.getElementById('achievements-shelf');
+const toggleAchievementsBtn = document.getElementById('toggle-achievements-btn');
 const myUploadedGrid = document.getElementById('my-uploaded-grid');
 const myCollectionGrid = document.getElementById('my-collection-grid');
 const clearCompletedBtn = document.getElementById('clear-completed-btn');
@@ -579,6 +580,28 @@ clearCompletedBtn.addEventListener('click', () => {
   renderMyWorks();
   showToast(count > 0 ? `Очищено завершённых работ: ${count}` : 'Завершённых работ нет');
 });
+
+const ACH_COLLAPSED_KEY = 'pop_pixel_ach_collapsed_v1';
+function applyAchievementsCollapsed(collapsed) {
+  achievementsShelf.classList.toggle('collapsed', collapsed);
+  if (toggleAchievementsBtn) {
+    toggleAchievementsBtn.textContent = collapsed ? 'Развернуть ▾' : 'Свернуть ▴';
+    toggleAchievementsBtn.setAttribute('aria-expanded', String(!collapsed));
+  }
+}
+
+if (toggleAchievementsBtn) {
+  applyAchievementsCollapsed(localStorage.getItem(ACH_COLLAPSED_KEY) === '1');
+  toggleAchievementsBtn.addEventListener('click', () => {
+    const next = !achievementsShelf.classList.contains('collapsed');
+    applyAchievementsCollapsed(next);
+    try {
+      localStorage.setItem(ACH_COLLAPSED_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore storage quota errors
+    }
+  });
+}
 
 // --- CREATE VIEW (UPLOAD STUDIO) ---
 function getStudioOptions() {

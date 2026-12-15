@@ -1,4 +1,4 @@
-import { CARDS_ARTWORKS } from './cards-art.js?v=45';
+import { CARDS_ARTWORKS } from './cards-art.js?v=46';
 
 export const LIBRARY_CATEGORIES = [
   'Все',
