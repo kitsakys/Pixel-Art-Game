@@ -966,7 +966,7 @@ function openCompletionModal() {
         <img src="assets/icon_gift.png" alt="" class="pixel-icon icon-inline" width="18" height="18" aria-hidden="true" />
         <span>Награда за картинку дня:</span>
         <span>+${Number(reward.hint)}</span>
-        <img src="assets/icon_booster_hint.png?v=55" alt="" class="pixel-icon icon-inline" width="18" height="18" aria-hidden="true" />
+        <img src="assets/icon_booster_hint.png?v=56" alt="" class="pixel-icon icon-inline" width="18" height="18" aria-hidden="true" />
         <span>Поиск,</span>
         <span>+${Number(reward.wand)}</span>
         <img src="assets/icon_booster_wand.png?v=55" alt="" class="pixel-icon icon-inline" width="18" height="18" aria-hidden="true" />
