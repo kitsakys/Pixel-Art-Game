@@ -50,6 +50,21 @@ export class PixelColoringGame {
     this.requestRender();
   }
 
+  clearCanvas() {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.art = null;
+    this.filled = [];
+    this.history = [];
+    this.activeTool = null;
+    this.isPainting = false;
+    this.isPanning = false;
+    this.lastPaintedCell = null;
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
   loadArtwork(art) {
     this.art = art;
     this.cols = art.cols || art.size;

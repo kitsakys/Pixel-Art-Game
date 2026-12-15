@@ -20,7 +20,7 @@ import {
 import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=51';
 import { getLibraryArtworks, LIBRARY_CATEGORIES, decodeRLE, ensureArtworkLoaded } from './library.js?v=51';
 import { imageToPixelArt } from './quantizer.js?v=29';
-import { PixelColoringGame } from './canvas-game.js?v=52';
+import { PixelColoringGame } from './canvas-game.js?v=53';
 
 const MONTHS_RU = [
   'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -808,23 +808,40 @@ createFromPhotoBtn.addEventListener('click', () => {
 });
 
 // --- COLORING SCREEN & PALETTE ---
+let activeOpenToken = 0;
+
 async function openArtwork(art) {
+  const token = ++activeOpenToken;
   if (art.isNew) {
     markArtSeen(art.id);
   }
+  game.clearCanvas();
+  paletteStrip.innerHTML = '';
+  coloringPercent.textContent = '0%';
+  coloringProgressBar.style.width = '0%';
   coloringTitle.textContent = art.title;
+  try {
+    await ensureArtworkLoaded(art);
+  } catch {
+    if (token === activeOpenToken) {
+      showToast('Не удалось загрузить картинку. Попробуйте ещё раз.');
+    }
+    return;
+  }
+  if (token !== activeOpenToken) return;
   coloringScreen.classList.remove('hidden');
   hubHeader.classList.add('hidden');
   hubMain.classList.add('hidden');
   bottomNav.classList.add('hidden');
   syncSnow();
-  await ensureArtworkLoaded(art);
   game.loadArtwork(art);
   paletteStrip.scrollLeft = 0;
 }
 
 function closeArtwork() {
+  activeOpenToken++;
   game.flushPersist();
+  game.clearCanvas();
   clearInterval(timelapseTimer);
   completionModal.classList.add('hidden');
   coloringScreen.classList.add('hidden');
