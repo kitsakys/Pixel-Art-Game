@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=52" />
+  <link rel="stylesheet" href="styles.css?v=57" />
 </head>
 <body>
   <canvas id="snow-canvas" class="snow-overlay hidden" aria-hidden="true"></canvas>
@@ -26,6 +26,10 @@
         </div>
       </div>
       <div class="header-actions">
+        <a href="data/PixelArt.apk" download="PixelArt.apk" class="apk-download-btn" title="Скачать Android-приложение (APK)">
+          <img src="assets/icon_save.png" alt="" class="pixel-icon icon-sm" width="16" height="16" aria-hidden="true" />
+          <span>APK</span>
+        </a>
         <div class="streak-pill" id="daily-streak-pill" title="Ежедневная серия">
           <img src="assets/icon_streak_fire.png" alt="" class="pixel-icon icon-sm" width="20" height="20" aria-hidden="true" />
           <span id="streak-count">0</span>
@@ -388,6 +392,6 @@
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="js/app.js?v=56"></script>
+  <script type="module" src="js/app.js?v=57"></script>
 </body>
 </html>
