@@ -9,18 +9,23 @@ class SoundEngine {
 
   _ensureCtx() {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-        const comp = this.ctx.createDynamicsCompressor();
-        comp.threshold.setValueAtTime(-16, this.ctx.currentTime);
-        comp.knee.setValueAtTime(12, this.ctx.currentTime);
-        comp.ratio.setValueAtTime(8, this.ctx.currentTime);
-        const master = this.ctx.createGain();
-        master.gain.setValueAtTime(0.7, this.ctx.currentTime);
-        comp.connect(master);
-        master.connect(this.ctx.destination);
-        this.masterOut = comp;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+          const comp = this.ctx.createDynamicsCompressor();
+          comp.threshold.setValueAtTime(-16, this.ctx.currentTime);
+          comp.knee.setValueAtTime(12, this.ctx.currentTime);
+          comp.ratio.setValueAtTime(8, this.ctx.currentTime);
+          const master = this.ctx.createGain();
+          master.gain.setValueAtTime(0.7, this.ctx.currentTime);
+          comp.connect(master);
+          master.connect(this.ctx.destination);
+          this.masterOut = comp;
+        }
+      } catch {
+        this.ctx = null;
+        return null;
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {

@@ -1,4 +1,4 @@
-import { CARDS_ARTWORKS } from './cards-art.js?v=51';
+import { CARDS_ARTWORKS } from './cards-art.js?v=57';
 
 export const LIBRARY_CATEGORIES = [
   'Все',
@@ -25,7 +25,7 @@ export function decodeRLE(rle) {
         row.push(Number(tok));
       } else {
         const val = Number(tok.slice(0, colon));
-        const cnt = Number(tok.slice(colon + 1));
+        const cnt = Math.min(2000, Math.max(0, Number(tok.slice(colon + 1)) || 0));
         for (let k = 0; k < cnt; k++) row.push(val);
       }
     }
@@ -42,12 +42,18 @@ export async function ensureArtworkLoaded(art) {
     art.grid = decodeRLE(art.rle);
     return art;
   }
-  if (!art.dataFile) return art;
+  const cols = art.cols || art.size || 0;
+  const rows = art.rows || art.size || 0;
+  if (art.thumbRle && art.thumbCols === cols && art.thumbRows === rows) {
+    art.grid = art._thumbGrid || decodeRLE(art.thumbRle);
+    return art;
+  }
+  if (!art.dataFile || !String(art.dataFile).startsWith('data/')) return art;
   if (pendingArtLoads.has(art.dataFile)) {
     await pendingArtLoads.get(art.dataFile);
     return art;
   }
-  const promise = fetch(`${art.dataFile}?v=49`)
+  const promise = fetch(`${art.dataFile}?v=57`)
     .then((res) => {
       if (!res.ok) throw new Error(`Failed to load ${art.dataFile}: HTTP ${res.status}`);
       return res.json();
@@ -69,6 +75,31 @@ export async function ensureArtworkLoaded(art) {
   pendingArtLoads.set(art.dataFile, promise);
   await promise;
   return art;
+}
+
+let _vpsLoaded = false;
+
+export async function loadVpsLibraryExtras() {
+  if (_vpsLoaded) return false;
+  try {
+    const res = await fetch(`data/vps-library.json?t=${Date.now()}`);
+    if (!res.ok) return false;
+    const items = await res.json();
+    _vpsLoaded = true;
+    if (!Array.isArray(items) || items.length === 0) return false;
+    const existingIds = new Set(CARDS_ARTWORKS.map((a) => a.id));
+    let added = 0;
+    for (const item of items) {
+      if (item && item.id && !existingIds.has(item.id)) {
+        CARDS_ARTWORKS.unshift(item);
+        existingIds.add(item.id);
+        added++;
+      }
+    }
+    return added > 0;
+  } catch {
+    return false;
+  }
 }
 
 export function getLibraryArtworks() {

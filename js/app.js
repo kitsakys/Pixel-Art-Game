@@ -17,10 +17,10 @@ import {
   loadSeenNewArts,
   markArtSeen,
 } from './storage.js?v=52';
-import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=51';
-import { getLibraryArtworks, LIBRARY_CATEGORIES, decodeRLE, ensureArtworkLoaded } from './library.js?v=51';
+import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=57';
+import { getLibraryArtworks, LIBRARY_CATEGORIES, decodeRLE, ensureArtworkLoaded, loadVpsLibraryExtras } from './library.js?v=57';
 import { imageToPixelArt } from './quantizer.js?v=29';
-import { PixelColoringGame } from './canvas-game.js?v=53';
+import { PixelColoringGame } from './canvas-game.js?v=57';
 
 const MONTHS_RU = [
   'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -173,9 +173,22 @@ function getProgressHash(progress) {
 
 function renderArtworkThumbnail(canvas, art, progress) {
   const hasFullGrid = Array.isArray(art.grid) && art.grid.length > 0;
-  let sourceGrid = art.grid;
   let { cols, rows } = getArtDims(art);
+  if (!hasFullGrid && art.thumbCols && art.thumbRows) {
+    cols = art.thumbCols;
+    rows = art.thumbRows;
+  }
 
+  const hash = `${getProgressHash(progress)}:${hasFullGrid ? 'f' : 't'}`;
+  const cached = thumbnailCache.get(art.id);
+  if (cached && cached.hash === hash && cached.canvas.width === cols && cached.canvas.height === rows) {
+    canvas.width = cols;
+    canvas.height = rows;
+    canvas.getContext('2d').drawImage(cached.canvas, 0, 0);
+    return;
+  }
+
+  let sourceGrid = art.grid;
   if (!hasFullGrid) {
     if (!art._thumbGrid && art.thumbRle) {
       art._thumbGrid = decodeRLE(art.thumbRle);
@@ -187,15 +200,6 @@ function renderArtworkThumbnail(canvas, art, progress) {
     } else {
       return;
     }
-  }
-
-  const hash = `${getProgressHash(progress)}:${hasFullGrid ? 'f' : 't'}`;
-  const cached = thumbnailCache.get(art.id);
-  if (cached && cached.hash === hash && cached.canvas.width === cols && cached.canvas.height === rows) {
-    canvas.width = cols;
-    canvas.height = rows;
-    canvas.getContext('2d').drawImage(cached.canvas, 0, 0);
-    return;
   }
 
   const offscreen = document.createElement('canvas');
@@ -817,6 +821,7 @@ async function openArtwork(art) {
   }
   game.clearCanvas();
   paletteStrip.innerHTML = '';
+  delete paletteStrip.dataset.artId;
   coloringPercent.textContent = '0%';
   coloringProgressBar.style.width = '0%';
   coloringTitle.textContent = art.title;
@@ -855,7 +860,32 @@ function closeArtwork() {
 
 function renderPalette() {
   if (!game.art) return;
+  const artId = String(game.art.id || '');
+  if (paletteStrip.dataset.artId === artId && paletteStrip.children.length === game.art.palette.length) {
+    const btns = paletteStrip.children;
+    for (let idx = 0; idx < game.art.palette.length; idx++) {
+      const btn = btns[idx];
+      const hex = game.art.palette[idx];
+      const done = game.isColorCompleted(idx);
+      btn.classList.toggle('active', idx === game.selectedColor);
+      btn.classList.toggle('completed', done);
+      const circle = btn.firstElementChild;
+      if (circle) {
+        if (done) {
+          if (circle.textContent !== '✓') {
+            circle.textContent = '✓';
+            circle.style.color = isLightColor(hex) ? '#111827' : '#ffffff';
+          }
+        } else if (circle.textContent !== '') {
+          circle.textContent = '';
+        }
+      }
+    }
+    return;
+  }
+
   paletteStrip.innerHTML = '';
+  paletteStrip.dataset.artId = artId;
 
   game.art.palette.forEach((hex, idx) => {
     const done = game.isColorCompleted(idx);
@@ -1077,8 +1107,12 @@ document.getElementById('mini-save-btn').addEventListener('click', async () => {
   if (!activeMiniMenuArt) return;
   const art = activeMiniMenuArt;
   completedMenuModal.classList.add('hidden');
-  await ensureArtworkLoaded(art);
-  downloadArtworkPng(art);
+  try {
+    await ensureArtworkLoaded(art);
+    downloadArtworkPng(art);
+  } catch {
+    showToast('Не удалось загрузить картинку для сохранения');
+  }
 });
 
 document.getElementById('mini-repeat-btn').addEventListener('click', () => {
@@ -1236,6 +1270,9 @@ syncSettingsUI();
 syncSnow();
 updateStreakUI();
 renderLibrary();
+loadVpsLibraryExtras().then((added) => {
+  if (added && currentView === 'library') renderLibrary();
+});
 
 window.addEventListener('pagehide', () => game.flushPersist());
 document.addEventListener('visibilitychange', () => {

@@ -94,6 +94,8 @@ export class PixelColoringGame {
     }
 
     this.activeTool = null;
+    this._dirty = false;
+    this._rebuildCounters();
     this.selectedColor = this._findFirstUncompletedColor() ?? 0;
     this._overviewDirty = true;
     this.resetCamera();
@@ -112,6 +114,8 @@ export class PixelColoringGame {
     this.history = [];
     this.activeTool = null;
     this.selectedColor = 0;
+    this._dirty = true;
+    this._rebuildCounters();
     this._overviewDirty = true;
     this._persist();
     this.callbacks.onPaletteSync?.();
@@ -209,16 +213,40 @@ export class PixelColoringGame {
     this.offsetY = rect.height / 2 - (r + 0.5) * cellPx;
   }
 
-  isColorCompleted(colorIdx) {
-    if (!this.art) return false;
+  _rebuildCounters() {
+    if (!this.art) {
+      this.colorTotal = [];
+      this.colorDone = [];
+      this.totalCells = 0;
+      this.doneCells = 0;
+      return;
+    }
+    const len = this.art.palette.length;
+    this.colorTotal = new Array(len).fill(0);
+    this.colorDone = new Array(len).fill(0);
+    let total = 0;
+    let done = 0;
     for (let r = 0; r < this.rows; r++) {
+      const gRow = this.art.grid[r];
+      const fRow = this.filled[r];
       for (let c = 0; c < this.cols; c++) {
-        if (this.art.grid[r][c] === colorIdx && !this.filled[r][c]) {
-          return false;
+        const idx = gRow[c];
+        if (idx < 0 || idx >= len) continue;
+        total++;
+        this.colorTotal[idx]++;
+        if (fRow[c]) {
+          done++;
+          this.colorDone[idx]++;
         }
       }
     }
-    return true;
+    this.totalCells = total;
+    this.doneCells = done;
+  }
+
+  isColorCompleted(colorIdx) {
+    if (!this.art || !this.colorTotal) return false;
+    return (this.colorDone[colorIdx] || 0) >= (this.colorTotal[colorIdx] || 0);
   }
 
   _findFirstUncompletedColor() {
@@ -241,7 +269,7 @@ export class PixelColoringGame {
     return { r, c };
   }
 
-  _fillSingleCell(r, c, isTap = false) {
+  _fillSingleCell(r, c, isTap = false, deferSync = false) {
     if (!this.art) return false;
     const targetColor = this.art.grid[r][c];
 
@@ -272,15 +300,20 @@ export class PixelColoringGame {
         ) {
           this.filled[nr][nc] = true;
           this.history.push([nr, nc]);
+          this.colorDone[this.selectedColor] = (this.colorDone[this.selectedColor] || 0) + 1;
+          this.doneCells++;
           filledCount++;
         }
       }
     }
 
     if (filledCount > 0) {
-      soundEngine.playPop(this.settings.sound, this.history.length);
-      triggerHaptic(this.settings.haptics, 8);
-      this._afterCellsFilled();
+      this._dirty = true;
+      if (!deferSync) {
+        soundEngine.playPop(this.settings.sound, this.history.length);
+        triggerHaptic(this.settings.haptics, 8);
+        this._afterCellsFilled();
+      }
       return true;
     }
     return false;
@@ -312,6 +345,8 @@ export class PixelColoringGame {
       if (this.art.grid[r][c] !== targetColor || this.filled[r][c]) continue;
       this.filled[r][c] = true;
       this.history.push([r, c]);
+      this.colorDone[targetColor] = (this.colorDone[targetColor] || 0) + 1;
+      this.doneCells++;
       count++;
 
       for (let dr = -1; dr <= 1; dr++) {
@@ -336,6 +371,7 @@ export class PixelColoringGame {
 
     this.callbacks.onBoostersSync?.();
     if (count > 0) {
+      this._dirty = true;
       soundEngine.playColorDone(this.settings.sound);
       triggerHaptic(this.settings.haptics, 20);
       this._afterCellsFilled(true);
@@ -376,7 +412,13 @@ export class PixelColoringGame {
     for (const [r, c] of targets) {
       this.filled[r][c] = true;
       this.history.push([r, c]);
+      const idx = this.art.grid[r][c];
+      if (idx >= 0) {
+        this.colorDone[idx] = (this.colorDone[idx] || 0) + 1;
+        this.doneCells++;
+      }
     }
+    this._dirty = true;
 
     this.callbacks.onBoostersSync?.();
     soundEngine.playColorDone(this.settings.sound);
@@ -395,8 +437,12 @@ export class PixelColoringGame {
     let r = r0;
     let c = c0;
     let steps = 0;
-    while (steps++ < 256) {
-      this._fillSingleCell(r, c, false);
+    let anyFilled = false;
+    const maxSteps = this.rows + this.cols + 16;
+    while (steps++ < maxSteps) {
+      if (this._fillSingleCell(r, c, false, true)) {
+        anyFilled = true;
+      }
       if (r === r1 && c === c1) break;
       const e2 = 2 * err;
       if (e2 > -dc) {
@@ -407,6 +453,11 @@ export class PixelColoringGame {
         err += dr;
         c += sc;
       }
+    }
+    if (anyFilled) {
+      soundEngine.playPop(this.settings.sound, this.history.length);
+      triggerHaptic(this.settings.haptics, 8);
+      this._afterCellsFilled();
     }
   }
 
@@ -469,16 +520,7 @@ export class PixelColoringGame {
 
   _getCounts() {
     if (!this.art) return { total: 0, done: 0 };
-    let total = 0;
-    let done = 0;
-    for (let r = 0; r < this.rows; r++) {
-      for (let c = 0; c < this.cols; c++) {
-        if (this.art.grid[r][c] === -1) continue;
-        total++;
-        if (this.filled[r][c]) done++;
-      }
-    }
-    return { total, done };
+    return { total: this.totalCells || 0, done: this.doneCells || 0 };
   }
 
   _emitProgress(canComplete) {
@@ -643,7 +685,10 @@ export class PixelColoringGame {
         this.isPanning = false;
         this.lastPaintedCell = null;
         this.pendingAutoNext = false;
-        this.flushPersist();
+        if (this._dirty) {
+          this._dirty = false;
+          this.flushPersist();
+        }
       }
     };
 

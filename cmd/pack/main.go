@@ -207,18 +207,19 @@ func packJSFile(jsPath, prefix, outDir, webDirPrefix string) (int, int, int64, i
 	for i, item := range items {
 		gridRaw, hasGrid := item["grid"]
 		if !hasGrid {
-			// Ensure existing packed items also use full-resolution crisp thumbRle (no 48px downsampling)
+			// Ensure existing packed items stay synced with full-resolution crisp thumbRle from dataFile
 			dataFile := toString(item["dataFile"])
-			cols := toInt(item["cols"])
-			rows := toInt(item["rows"])
-			if dataFile != "" && (toInt(item["thumbCols"]) < cols || toInt(item["thumbRows"]) < rows) {
+			if dataFile != "" {
 				if rawArt, err := os.ReadFile(filepath.FromSlash(dataFile)); err == nil {
 					var payload ArtPayload
 					if err := json.Unmarshal(rawArt, &payload); err == nil && payload.RLE != "" {
-						item["thumbCols"] = payload.Cols
-						item["thumbRows"] = payload.Rows
-						item["thumbRle"] = payload.RLE
-						packedCount++
+						if payload.RLE != toString(item["thumbRle"]) || toInt(item["thumbCols"]) != payload.Cols || toInt(item["thumbRows"]) != payload.Rows {
+							item["thumbCols"] = payload.Cols
+							item["thumbRows"] = payload.Rows
+							item["thumbRle"] = payload.RLE
+							item["palette"] = payload.Palette
+							packedCount++
+						}
 					}
 				}
 			}

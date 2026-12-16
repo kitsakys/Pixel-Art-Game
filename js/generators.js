@@ -1,4 +1,4 @@
-import { DAILY_STICKERS } from './daily-stickers.js?v=51';
+import { DAILY_STICKERS } from './daily-stickers.js?v=57';
 
 // Sticker palettes: [0:outline, 1:primaryDark, 2:primaryMid, 3:primaryLight, 4:secMid, 5:secLight, 6:whiteHighlight, 7:warmAccent]
 // Landscape palettes: [0:skyTop, 1:skyMid, 2:skyLow, 3:horizon, 4:celestial, 5:aurora/cloud, 6:farMtn, 7:midMtn, 8:nearMtn, 9:snow/ridge, 10:treeDark, 11:treeLight, 12:waterDark, 13:waterLight, 14:cabinWall, 15:windowGlow]
@@ -918,7 +918,8 @@ export function generateDailyArtwork(dateKey) {
   const monthIndex =
     parts.length === 3 ? Math.max(0, Math.min(11, Number(parts[1]) - 1)) : new Date().getMonth();
   const theme = MONTHLY_THEMES[monthIndex] || MONTHLY_THEMES[11];
-  const dayNum = Number(parts[2] || 1);
+  const parsedDay = Number(parts[2]);
+  const dayNum = Number.isFinite(parsedDay) && parsedDay >= 1 ? parsedDay : 1;
 
   // 2. Use curated user stickers for days 1..N of the month
   const curatedPool = DAILY_STICKERS.filter((item) => !item.dateKey);
