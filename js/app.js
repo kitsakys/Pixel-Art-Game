@@ -151,8 +151,70 @@ function showToast(msg) {
   showToast._t = setTimeout(() => toastEl.classList.add('hidden'), 2400);
 }
 
+function getHueLabel(h) {
+  if (h < 0) return 'Клубника';
+  if (h < 18) return 'Алый';
+  if (h < 40) return 'Персик';
+  if (h < 68) return 'Мёд';
+  if (h < 100) return 'Лимон';
+  if (h < 140) return 'Яблоко';
+  if (h < 175) return 'Матча';
+  if (h < 200) return 'Мята';
+  if (h < 232) return 'Небо';
+  if (h < 262) return 'Черника';
+  if (h < 292) return 'Лаванда';
+  if (h < 322) return 'Сирень';
+  if (h < 344) return 'Ягода';
+  return 'Клубника';
+}
+
 function applyTheme() {
-  document.body.classList.toggle('dark', Boolean(settings.darkMode));
+  const isDark = Boolean(settings.darkMode);
+  document.body.classList.toggle('dark', isDark);
+  const root = document.documentElement;
+  const h = typeof settings.accentHue === 'number' ? settings.accentHue : -1;
+
+  if (h < 0) {
+    const props = ['--bg','--bg-dot','--surface','--surface-2','--text','--text-muted','--border','--border-soft','--primary','--primary-hover','--primary-ink','--accent','--pill-bg','--pill-ink'];
+    props.forEach((p) => root.style.removeProperty(p));
+  } else {
+    const pillH = (h + 40) % 360;
+    const accL = (h >= 42 && h <= 165) ? 49 : 62;
+    if (!isDark) {
+      const accInk = (h >= 42 && h <= 85) ? '#2C221E' : '#FFFFFF';
+      root.style.setProperty('--bg', `hsl(${h}, 34%, 95.5%)`);
+      root.style.setProperty('--bg-dot', `hsla(${h}, 32%, 32%, 0.11)`);
+      root.style.setProperty('--surface', '#FFFDF9');
+      root.style.setProperty('--surface-2', `hsl(${h}, 46%, 90.5%)`);
+      root.style.setProperty('--text', `hsl(${h}, 26%, 19%)`);
+      root.style.setProperty('--text-muted', `hsl(${h}, 18%, 43%)`);
+      root.style.setProperty('--border', `hsl(${h}, 26%, 20%)`);
+      root.style.setProperty('--border-soft', `hsla(${h}, 26%, 20%, 0.24)`);
+      root.style.setProperty('--primary', `hsl(${h}, 80%, ${accL}%)`);
+      root.style.setProperty('--primary-hover', `hsl(${h}, 78%, ${Math.max(36, accL - 10)}%)`);
+      root.style.setProperty('--primary-ink', accInk);
+      root.style.setProperty('--accent', `hsl(${h}, 80%, ${accL}%)`);
+      root.style.setProperty('--pill-bg', `hsl(${pillH}, 80%, 77%)`);
+      root.style.setProperty('--pill-ink', `hsl(${h}, 26%, 18%)`);
+    } else {
+      root.style.setProperty('--bg', `hsl(${h}, 21%, 11%)`);
+      root.style.setProperty('--bg-dot', `hsla(${h}, 45%, 82%, 0.09)`);
+      root.style.setProperty('--surface', `hsl(${h}, 21%, 16%)`);
+      root.style.setProperty('--surface-2', `hsl(${h}, 27%, 22%)`);
+      root.style.setProperty('--text', '#FFF3E6');
+      root.style.setProperty('--text-muted', `hsl(${h}, 26%, 70%)`);
+      root.style.setProperty('--border', `hsl(${h}, 42%, 87%)`);
+      root.style.setProperty('--border-soft', `hsla(${h}, 42%, 87%, 0.25)`);
+      root.style.setProperty('--primary', `hsl(${h}, 80%, ${accL}%)`);
+      root.style.setProperty('--primary-hover', `hsl(${h}, 80%, ${Math.min(76, accL + 8)}%)`);
+      root.style.setProperty('--primary-ink', '#1D1514');
+      root.style.setProperty('--accent', `hsl(${h}, 80%, ${accL}%)`);
+      root.style.setProperty('--pill-bg', `hsl(${h}, 80%, ${accL}%)`);
+      root.style.setProperty('--pill-ink', '#1D1514');
+    }
+  }
+  const colorLabel = document.getElementById('setting-color-label');
+  if (colorLabel) colorLabel.textContent = getHueLabel(h);
 }
 
 function getArtDims(art) {
@@ -1133,28 +1195,72 @@ document.getElementById('more-pictures-btn').addEventListener('click', () => {
   closeArtwork();
 });
 
+// --- BACKGROUND MUSIC (3 CALM TRACKS) ---
+let bgMusicAudio = null;
+let bgMusicTrackLoaded = 0;
+
+function syncBgMusic() {
+  const enabled = Boolean(settings.musicEnabled);
+  const track = Math.min(3, Math.max(1, Number(settings.musicTrack) || 1));
+  if (!enabled) {
+    if (bgMusicAudio) {
+      bgMusicAudio.pause();
+    }
+    return;
+  }
+  if (!bgMusicAudio || bgMusicTrackLoaded !== track) {
+    if (bgMusicAudio) bgMusicAudio.pause();
+    bgMusicAudio = new Audio(`assets/music/bg_music_${track}.ogg`);
+    bgMusicAudio.loop = true;
+    bgMusicAudio.volume = 0.28;
+    bgMusicTrackLoaded = track;
+  }
+  bgMusicAudio.play().catch(() => {});
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!bgMusicAudio) return;
+  if (document.hidden) bgMusicAudio.pause();
+  else if (settings.musicEnabled) bgMusicAudio.play().catch(() => {});
+});
+
 // --- SETTINGS MODAL ---
 function syncSettingsUI() {
   document.getElementById('setting-sound').checked = settings.sound;
+  const musicCb = document.getElementById('setting-music');
+  if (musicCb) musicCb.checked = Boolean(settings.musicEnabled);
+  document.querySelectorAll('.music-track-btn').forEach((btn) => {
+    const tid = Number(btn.dataset.track);
+    btn.classList.toggle('active', Boolean(settings.musicEnabled) && (Number(settings.musicTrack) || 1) === tid);
+  });
   document.getElementById('setting-haptics').checked = settings.haptics;
   document.getElementById('setting-drag-paint').checked = settings.dragPaint;
   document.getElementById('setting-highlight').checked = settings.highlightActive;
   document.getElementById('setting-auto-next').checked = settings.autoNext;
   document.getElementById('setting-dark-mode').checked = settings.darkMode;
   document.getElementById('setting-snow').checked = settings.winterSnow;
+  const colorLabel = document.getElementById('setting-color-label');
+  if (colorLabel) colorLabel.textContent = getHueLabel(settings.accentHue ?? -1);
 }
 
 function bindSettingCheckbox(id, key) {
-  document.getElementById(id).addEventListener('change', (e) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('change', (e) => {
     settings[key] = e.target.checked;
     saveSettings(settings);
     applyTheme();
     syncSnow();
+    if (key === 'musicEnabled') {
+      syncSettingsUI();
+      syncBgMusic();
+    }
     game.setSettings(settings);
   });
 }
 
 bindSettingCheckbox('setting-sound', 'sound');
+bindSettingCheckbox('setting-music', 'musicEnabled');
 bindSettingCheckbox('setting-haptics', 'haptics');
 bindSettingCheckbox('setting-drag-paint', 'dragPaint');
 bindSettingCheckbox('setting-highlight', 'highlightActive');
@@ -1162,14 +1268,98 @@ bindSettingCheckbox('setting-auto-next', 'autoNext');
 bindSettingCheckbox('setting-dark-mode', 'darkMode');
 bindSettingCheckbox('setting-snow', 'winterSnow');
 
-// --- SEASONAL WINTER SNOW OVERLAY ---
+document.querySelectorAll('.music-track-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    settings.musicEnabled = true;
+    settings.musicTrack = Number(btn.dataset.track) || 1;
+    saveSettings(settings);
+    syncSettingsUI();
+    syncBgMusic();
+  });
+});
+
+// --- MINI COLOR PALETTE PICKER ---
+const colorPickerModal = document.getElementById('color-picker-modal');
+const accentHueSlider = document.getElementById('accent-hue-slider');
+const hueSliderLabel = document.getElementById('hue-slider-label');
+
+function syncColorPickerUI() {
+  const h = typeof settings.accentHue === 'number' ? settings.accentHue : -1;
+  const sliderVal = h < 0 ? 347 : h;
+  if (accentHueSlider) accentHueSlider.value = String(sliderVal);
+  if (hueSliderLabel) hueSliderLabel.textContent = `${getHueLabel(h)} (${sliderVal}°)`;
+  document.querySelectorAll('.color-preset-dot').forEach((btn) => {
+    const pHue = Number(btn.dataset.hue);
+    const sel = h === pHue;
+    btn.classList.toggle('selected', sel);
+    btn.textContent = sel ? '✓' : '';
+  });
+  const cs = getComputedStyle(document.documentElement);
+  const setDot = (id, varName) => {
+    const d = document.getElementById(id);
+    if (d) d.style.background = cs.getPropertyValue(varName).trim();
+  };
+  setDot('hd-bg', '--bg');
+  setDot('hd-card', '--surface');
+  setDot('hd-acc', '--primary');
+  setDot('hd-pill', '--pill-bg');
+}
+
+document.getElementById('open-color-picker-btn')?.addEventListener('click', () => {
+  syncColorPickerUI();
+  colorPickerModal?.classList.remove('hidden');
+});
+document.getElementById('close-color-picker-btn')?.addEventListener('click', () => {
+  colorPickerModal?.classList.add('hidden');
+});
+colorPickerModal?.addEventListener('click', (e) => {
+  if (e.target === colorPickerModal) colorPickerModal.classList.add('hidden');
+});
+document.getElementById('reset-accent-hue-btn')?.addEventListener('click', () => {
+  settings.accentHue = -1;
+  saveSettings(settings);
+  applyTheme();
+  syncColorPickerUI();
+});
+document.querySelectorAll('.color-preset-dot').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    settings.accentHue = Number(btn.dataset.hue);
+    saveSettings(settings);
+    applyTheme();
+    syncColorPickerUI();
+  });
+});
+accentHueSlider?.addEventListener('input', (e) => {
+  const newH = Number(e.target.value);
+  settings.accentHue = newH;
+  applyTheme();
+  syncColorPickerUI();
+});
+accentHueSlider?.addEventListener('change', () => {
+  saveSettings(settings);
+});
+
+// --- SEASONAL WINTER SNOW OVERLAY (WITH FLUFFY SNOWDRIFT ON BOTTOM NAV) ---
 let snowRaf = null;
-const snowflakes = Array.from({ length: 42 }, () => ({
+let lastSnowTs = 0;
+const snowBinCount = 48;
+const snowEdgeCaps = Float32Array.from({ length: snowBinCount }, (_, i) => {
+  const t = i / (snowBinCount - 1);
+  return Math.pow(Math.max(0, Math.sin(Math.PI * t)), 0.35) * 12;
+});
+const snowPile = Float32Array.from({ length: snowBinCount }, (_, i) => {
+  const t = i / (snowBinCount - 1);
+  const wave = 0.72 + 0.28 * Math.sin(t * 17) * Math.cos(t * 9 + 0.6);
+  return (snowEdgeCaps[i] / 12) * 6.5 * wave;
+});
+const snowflakes = Array.from({ length: 36 }, () => ({
   x: Math.random(),
   y: Math.random(),
-  size: Math.random() > 0.65 ? 4 : 3,
-  speed: 0.0007 + Math.random() * 0.0012,
-  drift: (Math.random() - 0.5) * 0.0004,
+  r: 1.5 + Math.random() * 2.1,
+  vy: 0.0014 + Math.random() * 0.0022,
+  vx: (Math.random() - 0.5) * 0.0005,
+  phase: Math.random() * 6.28,
+  alpha: 0.48 + Math.random() * 0.45,
 }));
 
 function syncSnow() {
@@ -1182,11 +1372,16 @@ function syncSnow() {
     return;
   }
   if (active && !snowRaf) {
-    const tick = () => {
+    const tick = (ts) => {
       if (!settings.winterSnow || !coloringScreen.classList.contains('hidden')) {
         snowRaf = null;
         return;
       }
+      if (ts - lastSnowTs < 30) {
+        snowRaf = requestAnimationFrame(tick);
+        return;
+      }
+      lastSnowTs = ts;
       const w = window.innerWidth;
       const h = window.innerHeight;
       if (snowCanvas.width !== w || snowCanvas.height !== h) {
@@ -1195,11 +1390,73 @@ function syncSnow() {
       }
       const ctx = snowCanvas.getContext('2d');
       ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = settings.darkMode ? 'rgba(224, 242, 254, 0.45)' : 'rgba(148, 163, 184, 0.35)';
+
+      // Measure bottom nav for fluffy snowdrift
+      const navEl = document.querySelector('.bottom-nav');
+      const rect = navEl ? navEl.getBoundingClientRect() : null;
+      const dockTop = rect && rect.height > 0 ? rect.top + 1 : h - 68;
+      const dockLeft = rect ? rect.left + 8 : 8;
+      const dockRight = rect ? rect.right - 8 : w - 8;
+      const span = Math.max(40, dockRight - dockLeft);
+
+      for (let i = 1; i < snowBinCount - 1; i++) {
+        snowPile[i] = Math.min(snowEdgeCaps[i], Math.max(0, snowPile[i] * 0.96 + (snowPile[i - 1] + snowPile[i + 1]) * 0.02));
+      }
+      snowPile[0] = 0;
+      snowPile[snowBinCount - 1] = 0;
+
+      // Draw wavy snowdrift sitting flush on top of bottom nav
+      ctx.beginPath();
+      ctx.moveTo(dockLeft, dockTop);
+      for (let i = 0; i < snowBinCount; i++) {
+        const x = dockLeft + (i / (snowBinCount - 1)) * span;
+        const y = dockTop - snowPile[i];
+        if (i === 0) ctx.lineTo(x, y);
+        else {
+          const px = dockLeft + ((i - 1) / (snowBinCount - 1)) * span;
+          const py = dockTop - snowPile[i - 1];
+          ctx.quadraticCurveTo(px, py, (px + x) * 0.5, (py + y) * 0.5);
+        }
+      }
+      ctx.lineTo(dockRight, dockTop);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, dockTop - 13, 0, dockTop + 2);
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.65, '#EAF2FF');
+      grad.addColorStop(1, '#CFE0FA');
+      ctx.fillStyle = grad;
+      ctx.fill();
+      if (!settings.darkMode) {
+        ctx.strokeStyle = 'rgba(148, 178, 218, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // Draw falling snowflakes
+      const rgb = settings.darkMode ? '255,252,255' : '125,185,252';
       for (const f of snowflakes) {
-        f.y = (f.y + f.speed) % 1;
-        f.x = (f.x + f.drift + 1) % 1;
-        ctx.fillRect(Math.round(f.x * w), Math.round(f.y * h), f.size, f.size);
+        f.phase += 0.045;
+        f.x = (f.x + f.vx + Math.sin(f.phase) * 0.0005 + 1) % 1;
+        f.y += f.vy;
+        const fx = f.x * w;
+        const fy = f.y * h;
+        if (fx >= dockLeft && fx <= dockRight) {
+          const bin = Math.min(snowBinCount - 2, Math.max(1, Math.floor(((fx - dockLeft) / span) * snowBinCount)));
+          const surfY = dockTop - snowPile[bin];
+          if (fy >= surfY - 2 && fy <= dockTop + 4) {
+            snowPile[bin] = Math.min(12, snowPile[bin] + 0.7);
+            if (bin > 1) snowPile[bin - 1] = Math.min(12, snowPile[bin - 1] + 0.35);
+            if (bin < snowBinCount - 2) snowPile[bin + 1] = Math.min(12, snowPile[bin + 1] + 0.35);
+            f.y = -0.02;
+            f.x = Math.random();
+            continue;
+          }
+        }
+        if (f.y > 1.02) f.y = -0.02;
+        ctx.fillStyle = `rgba(${rgb}, ${f.alpha})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, f.r, 0, Math.PI * 2);
+        ctx.fill();
       }
       snowRaf = requestAnimationFrame(tick);
     };

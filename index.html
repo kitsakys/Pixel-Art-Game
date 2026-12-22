@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#6366f1" />
+  <meta name="theme-color" content="#FF6B8B" />
   <title>Pixel Art — Раскраска по номерам</title>
   <link rel="icon" type="image/x-icon" href="favicon.ico" />
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=57" />
+  <link rel="stylesheet" href="styles.css?v=58" />
 </head>
 <body>
   <canvas id="snow-canvas" class="snow-overlay hidden" aria-hidden="true"></canvas>
@@ -298,6 +298,45 @@
       </div>
     </div>
 
+    <!-- MINI COLOR PALETTE PICKER MODAL -->
+    <div id="color-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="color-picker-heading">
+      <div class="modal-card color-picker-card">
+        <div class="color-picker-head">
+          <h3 id="color-picker-heading">Цвет оформления</h3>
+          <button type="button" id="reset-accent-hue-btn" class="color-reset-btn">Сбросить</button>
+        </div>
+
+        <div class="color-presets-row" id="color-presets-row">
+          <button type="button" class="color-preset-dot" data-hue="-1" style="background:#FF6B8B" title="Клубника"></button>
+          <button type="button" class="color-preset-dot" data-hue="152" style="background:#5CC99B" title="Матча"></button>
+          <button type="button" class="color-preset-dot" data-hue="265" style="background:#B48DF2" title="Лаванда"></button>
+          <button type="button" class="color-preset-dot" data-hue="205" style="background:#6BB4F5" title="Небо"></button>
+          <button type="button" class="color-preset-dot" data-hue="26" style="background:#FFA06B" title="Персик"></button>
+          <button type="button" class="color-preset-dot" data-hue="325" style="background:#E85D9E" title="Ягода"></button>
+        </div>
+
+        <div class="hue-slider-block">
+          <div class="hue-slider-meta">
+            <span>Любой оттенок</span>
+            <strong id="hue-slider-label">Клубника (347°)</strong>
+          </div>
+          <input type="range" id="accent-hue-slider" min="0" max="359" value="347" class="rainbow-hue-slider" />
+        </div>
+
+        <div class="color-harmony-strip" id="color-harmony-strip">
+          <span>Холст всегда белый</span>
+          <div class="harmony-dots">
+            <span id="hd-bg"></span>
+            <span id="hd-card"></span>
+            <span id="hd-acc"></span>
+            <span id="hd-pill"></span>
+          </div>
+        </div>
+
+        <button type="button" id="close-color-picker-btn" class="primary-btn color-done-btn">Готово</button>
+      </div>
+    </div>
+
     <!-- SETTINGS MODAL -->
     <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
       <div class="modal-card settings-card">
@@ -314,6 +353,20 @@
             </div>
             <input type="checkbox" id="setting-sound" class="toggle-switch" />
           </label>
+
+          <label class="setting-row">
+            <div>
+              <strong>Фоновая музыка</strong>
+              <span>Спокойные мелодии во время раскрашивания</span>
+            </div>
+            <input type="checkbox" id="setting-music" class="toggle-switch" />
+          </label>
+
+          <div class="music-track-row" id="music-track-row">
+            <button type="button" class="music-track-btn" data-track="1">Lo-Fi</button>
+            <button type="button" class="music-track-btn" data-track="2">Пианино</button>
+            <button type="button" class="music-track-btn" data-track="3">Релакс</button>
+          </div>
 
           <label class="setting-row">
             <div>
@@ -355,6 +408,15 @@
             <input type="checkbox" id="setting-dark-mode" class="toggle-switch" />
           </label>
 
+          <button type="button" id="open-color-picker-btn" class="setting-color-row">
+            <strong>Цвет оформления</strong>
+            <span class="setting-color-right">
+              <span id="setting-color-dot" class="setting-color-dot"></span>
+              <span id="setting-color-label">Клубника</span>
+              <span class="setting-color-arrow">▸</span>
+            </span>
+          </button>
+
           <label class="setting-row">
             <div>
               <strong>Сезонный снег</strong>
@@ -363,6 +425,45 @@
             <input type="checkbox" id="setting-snow" class="toggle-switch" />
           </label>
         </div>
+      </div>
+    </div>
+
+    <!-- MINI COLOR PALETTE PICKER MODAL -->
+    <div id="color-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="color-picker-heading">
+      <div class="modal-card color-picker-card">
+        <div class="color-picker-head">
+          <h3 id="color-picker-heading">Цвет оформления</h3>
+          <button type="button" id="reset-accent-hue-btn" class="color-reset-btn">Сбросить</button>
+        </div>
+
+        <div class="color-presets-row" id="color-presets-row">
+          <button type="button" class="color-preset-dot" data-hue="-1" style="background:#FF6B8B" title="Клубника"></button>
+          <button type="button" class="color-preset-dot" data-hue="152" style="background:#5CC99B" title="Матча"></button>
+          <button type="button" class="color-preset-dot" data-hue="265" style="background:#B48DF2" title="Лаванда"></button>
+          <button type="button" class="color-preset-dot" data-hue="205" style="background:#6BB4F5" title="Небо"></button>
+          <button type="button" class="color-preset-dot" data-hue="26" style="background:#FFA06B" title="Персик"></button>
+          <button type="button" class="color-preset-dot" data-hue="325" style="background:#E85D9E" title="Ягода"></button>
+        </div>
+
+        <div class="hue-slider-block">
+          <div class="hue-slider-meta">
+            <span>Любой оттенок</span>
+            <strong id="hue-slider-label">Клубника (347°)</strong>
+          </div>
+          <input type="range" id="accent-hue-slider" min="0" max="359" value="347" class="rainbow-hue-slider" />
+        </div>
+
+        <div class="color-harmony-strip" id="color-harmony-strip">
+          <span>Холст всегда белый</span>
+          <div class="harmony-dots">
+            <span id="hd-bg"></span>
+            <span id="hd-card"></span>
+            <span id="hd-acc"></span>
+            <span id="hd-pill"></span>
+          </div>
+        </div>
+
+        <button type="button" id="close-color-picker-btn" class="primary-btn color-done-btn">Готово</button>
       </div>
     </div>
 
@@ -388,10 +489,49 @@
       </div>
     </div>
 
+    <!-- MINI COLOR PALETTE PICKER MODAL -->
+    <div id="color-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="color-picker-heading">
+      <div class="modal-card color-picker-card">
+        <div class="color-picker-head">
+          <h3 id="color-picker-heading">Цвет оформления</h3>
+          <button type="button" id="reset-accent-hue-btn" class="color-reset-btn">Сбросить</button>
+        </div>
+
+        <div class="color-presets-row" id="color-presets-row">
+          <button type="button" class="color-preset-dot" data-hue="-1" style="background:#FF6B8B" title="Клубника"></button>
+          <button type="button" class="color-preset-dot" data-hue="152" style="background:#5CC99B" title="Матча"></button>
+          <button type="button" class="color-preset-dot" data-hue="265" style="background:#B48DF2" title="Лаванда"></button>
+          <button type="button" class="color-preset-dot" data-hue="205" style="background:#6BB4F5" title="Небо"></button>
+          <button type="button" class="color-preset-dot" data-hue="26" style="background:#FFA06B" title="Персик"></button>
+          <button type="button" class="color-preset-dot" data-hue="325" style="background:#E85D9E" title="Ягода"></button>
+        </div>
+
+        <div class="hue-slider-block">
+          <div class="hue-slider-meta">
+            <span>Любой оттенок</span>
+            <strong id="hue-slider-label">Клубника (347°)</strong>
+          </div>
+          <input type="range" id="accent-hue-slider" min="0" max="359" value="347" class="rainbow-hue-slider" />
+        </div>
+
+        <div class="color-harmony-strip" id="color-harmony-strip">
+          <span>Холст всегда белый</span>
+          <div class="harmony-dots">
+            <span id="hd-bg"></span>
+            <span id="hd-card"></span>
+            <span id="hd-acc"></span>
+            <span id="hd-pill"></span>
+          </div>
+        </div>
+
+        <button type="button" id="close-color-picker-btn" class="primary-btn color-done-btn">Готово</button>
+      </div>
+    </div>
+
     <!-- Toast notification -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="js/app.js?v=57"></script>
+  <script type="module" src="js/app.js?v=58"></script>
 </body>
 </html>

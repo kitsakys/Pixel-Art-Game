@@ -48,12 +48,15 @@ function safeSetItem(key, value) {
 
 const DEFAULT_SETTINGS = {
   sound: true,
+  musicEnabled: false,
+  musicTrack: 1,
   haptics: true,
   dragPaint: true,
   highlightActive: true,
   showGrid: false,
   autoNext: true,
   darkMode: false,
+  accentHue: -1,
   winterSnow: true,
 };
 
