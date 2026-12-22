@@ -4,8 +4,8 @@
   "description": "Медитативная пиксельная раскраска по номерам с ежедневными картинками и загрузкой своих фото.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f6f7fb",
-  "theme_color": "#6366f1",
+  "background_color": "#FFF6EB",
+  "theme_color": "#FF6B8B",
   "icons": [
     {
       "src": "assets/icon-192.png",
