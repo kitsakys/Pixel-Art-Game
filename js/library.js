@@ -88,15 +88,17 @@ export async function loadVpsLibraryExtras() {
     _vpsLoaded = true;
     if (!Array.isArray(items) || items.length === 0) return false;
     const existingIds = new Set(CARDS_ARTWORKS.map((a) => a.id));
-    let added = 0;
+    const toPrepend = [];
     for (const item of items) {
       if (item && item.id && !existingIds.has(item.id)) {
-        CARDS_ARTWORKS.unshift(item);
+        toPrepend.push(item);
         existingIds.add(item.id);
-        added++;
       }
     }
-    return added > 0;
+    if (toPrepend.length > 0) {
+      CARDS_ARTWORKS.unshift(...toPrepend);
+    }
+    return toPrepend.length > 0;
   } catch {
     return false;
   }
