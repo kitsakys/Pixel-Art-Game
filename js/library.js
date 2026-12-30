@@ -107,3 +107,68 @@ export async function loadVpsLibraryExtras() {
 export function getLibraryArtworks() {
   return CARDS_ARTWORKS;
 }
+
+let _vpsDailyLoaded = false;
+let _vpsDailyPromise = null;
+let _vpsDailyList = [];
+const _vpsDailyByDate = new Map();
+const _vpsDailyById = new Map();
+
+export function isVpsDailyLoaded() {
+  return _vpsDailyLoaded;
+}
+
+export async function loadVpsDailyArtworks() {
+  if (_vpsDailyLoaded) return _vpsDailyList;
+  if (_vpsDailyPromise) return _vpsDailyPromise;
+  _vpsDailyPromise = (async () => {
+    try {
+      const res = await fetch(`data/vps-daily.json?t=${Date.now()}`);
+      if (!res.ok) return [];
+      const items = await res.json();
+      if (!Array.isArray(items)) return [];
+      const seen = new Set();
+      const normalized = [];
+      for (const raw of items) {
+        if (!raw || !raw.id || seen.has(raw.id)) continue;
+        seen.add(raw.id);
+        const cols = raw.cols || raw.size || 64;
+        const rows = raw.rows || raw.size || 64;
+        const art = {
+          ...raw,
+          isDaily: true,
+          cols,
+          rows,
+          size: raw.size || Math.max(cols, rows),
+          thumbCols: raw.thumbCols || cols,
+          thumbRows: raw.thumbRows || rows,
+        };
+        normalized.push(art);
+        if (art.dateKey) _vpsDailyByDate.set(art.dateKey, art);
+        _vpsDailyById.set(art.id, art);
+      }
+      normalized.sort((a, b) => String(b.dateKey || '').localeCompare(String(a.dateKey || '')));
+      _vpsDailyList = normalized;
+      _vpsDailyLoaded = true;
+      return _vpsDailyList;
+    } catch {
+      _vpsDailyLoaded = true;
+      return _vpsDailyList;
+    } finally {
+      _vpsDailyPromise = null;
+    }
+  })();
+  return _vpsDailyPromise;
+}
+
+export function getVpsDailyArtworks() {
+  return _vpsDailyList;
+}
+
+export function getVpsDailyByDate(dateKey) {
+  return _vpsDailyByDate.get(dateKey) || null;
+}
+
+export function getVpsDailyById(id) {
+  return _vpsDailyById.get(id) || null;
+}

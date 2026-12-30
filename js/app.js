@@ -18,7 +18,18 @@ import {
   markArtSeen,
 } from './storage.js?v=52';
 import { generateDailyArtwork, getMonthThemeLabel } from './generators.js?v=57';
-import { getLibraryArtworks, LIBRARY_CATEGORIES, decodeRLE, ensureArtworkLoaded, loadVpsLibraryExtras } from './library.js?v=57';
+import {
+  getLibraryArtworks,
+  LIBRARY_CATEGORIES,
+  decodeRLE,
+  ensureArtworkLoaded,
+  loadVpsLibraryExtras,
+  loadVpsDailyArtworks,
+  isVpsDailyLoaded,
+  getVpsDailyArtworks,
+  getVpsDailyByDate,
+  getVpsDailyById,
+} from './library.js?v=60';
 import { imageToPixelArt } from './quantizer.js?v=29';
 import { PixelColoringGame } from './canvas-game.js?v=57';
 
@@ -490,12 +501,27 @@ function renderLibrary() {
   appendBatch();
 }
 
-// --- DAILY VIEW ---
+// --- DAILY VIEW (synced with VPS vps-daily.json, identical to Android app) ---
 function renderDaily() {
+  if (!isVpsDailyLoaded()) {
+    dailyHero.innerHTML = `<div class="daily-hero-info"><span class="daily-tag">Картинка дня</span><h2>Загрузка...</h2><p>Загружаем ежедневные картинки с сервера...</p></div>`;
+    dailyCalendarGrid.innerHTML = '';
+    loadVpsDailyArtworks().then(() => {
+      if (currentView === 'daily') renderDaily();
+    });
+    return;
+  }
+
   const now = new Date();
   const todayKey = formatDateKey(now);
-  const todayArt = generateDailyArtwork(todayKey);
   const allProgress = loadAllProgress();
+  const vpsDaily = getVpsDailyArtworks().filter((a) => !a.dateKey || a.dateKey <= todayKey);
+
+  // Pick today's art from VPS vps-daily.json (same as Android app); only fall back if offline
+  const todayArt =
+    getVpsDailyByDate(todayKey) ||
+    vpsDaily[0] ||
+    generateDailyArtwork(todayKey);
   const todayProg = allProgress[todayArt.id];
 
   const dayNum = now.getDate();
@@ -509,9 +535,9 @@ function renderDaily() {
 
   dailyHero.innerHTML = `
     <div class="daily-hero-info">
-      <span class="daily-tag">Картинка дня • ${dayNum} ${monthGen} • ${escapeHtml(monthTheme)}</span>
+      <span class="daily-tag">Картинка дня • ${dayNum} ${monthGen}</span>
       <h2>${escapeHtml(todayArt.title)}</h2>
-      <p>Тема месяца: ${escapeHtml(monthTheme)}. Завершайте ежедневные картинки, чтобы получать новые бустеры!</p>
+      <p>Раскрасьте картинку сегодняшнего дня, чтобы получить +1 ко всем спеллам!</p>
       <button class="hero-cta-btn" id="daily-hero-cta">${ctaLabel}</button>
     </div>
     <div class="daily-hero-thumb">
@@ -526,14 +552,26 @@ function renderDaily() {
   dailyMonthTitle.textContent = `${MONTHS_RU[now.getMonth()]} ${now.getFullYear()}`;
   dailyCalendarGrid.innerHTML = '';
 
-  for (let d = dayNum; d >= 1; d--) {
-    const dateObj = new Date(now.getFullYear(), now.getMonth(), d);
-    const key = formatDateKey(dateObj);
-    const art = generateDailyArtwork(key);
+  const calendarItems =
+    vpsDaily.length > 0
+      ? vpsDaily
+      : Array.from({ length: dayNum }, (_, i) => {
+          const d = dayNum - i;
+          const key = formatDateKey(new Date(now.getFullYear(), now.getMonth(), d));
+          return generateDailyArtwork(key);
+        });
+
+  for (const art of calendarItems) {
     const prog = allProgress[art.id];
+    const dk = art.dateKey || '';
+    const parts = dk.split('-');
+    const itemDay = parts.length === 3 ? Number(parts[2]) : dayNum;
+    const itemMonthIdx = parts.length === 3 ? Math.max(0, Math.min(11, Number(parts[1]) - 1)) : now.getMonth();
+    const itemMonthShort = MONTHS_GEN_RU[itemMonthIdx].slice(0, 3);
+    const isToday = dk === todayKey;
 
     const item = document.createElement('div');
-    item.className = `daily-day-card ${d === dayNum ? 'today' : ''}`;
+    item.className = `daily-day-card ${isToday ? 'today' : ''}`;
 
     const c = document.createElement('canvas');
     renderArtworkThumbnail(c, art, prog);
@@ -541,7 +579,7 @@ function renderDaily() {
 
     const label = document.createElement('span');
     label.className = 'daily-day-num';
-    label.textContent = d === dayNum ? `Сегодня (${d})` : `${d} ${monthGen.slice(0, 3)}`;
+    label.textContent = isToday ? `Сегодня (${itemDay})` : `${itemDay} ${itemMonthShort}`;
     item.appendChild(label);
 
     if (prog?.completed) {
@@ -656,9 +694,13 @@ function renderMyWorks() {
   for (const art of libraryArtworks) {
     if (hasStartedWork(allProgress[art.id])) siteMap.set(art.id, art);
   }
+  for (const art of getVpsDailyArtworks()) {
+    if (!siteMap.has(art.id) && hasStartedWork(allProgress[art.id])) siteMap.set(art.id, art);
+  }
   for (const key of Object.keys(allProgress)) {
     if (key.startsWith('daily-') && !siteMap.has(key) && hasStartedWork(allProgress[key])) {
-      siteMap.set(key, generateDailyArtwork(key.replace('daily-', '')));
+      const dk = key.replace('daily-', '');
+      siteMap.set(key, getVpsDailyById(key) || getVpsDailyByDate(dk) || generateDailyArtwork(dk));
     }
   }
   const siteList = Array.from(siteMap.values()).sort((a, b) => {
@@ -1052,7 +1094,8 @@ function openCompletionModal() {
   launchCompletionConfetti();
   const rewardBanner = document.getElementById('daily-reward-banner');
   if (game.art?.isDaily) {
-    const reward = grantDailyCompletionReward(game.art.id);
+    const rewardKey = game.art.dateKey ? `daily-${game.art.dateKey}` : game.art.id;
+    const reward = grantDailyCompletionReward(rewardKey);
     if (reward) {
       rewardBanner.innerHTML = `
         <img src="assets/icon_gift.png" alt="" class="pixel-icon icon-inline" width="18" height="18" aria-hidden="true" />
@@ -1529,6 +1572,10 @@ updateStreakUI();
 renderLibrary();
 loadVpsLibraryExtras().then((added) => {
   if (added && currentView === 'library') renderLibrary();
+});
+loadVpsDailyArtworks().then(() => {
+  if (currentView === 'daily') renderDaily();
+  else if (currentView === 'my') renderMyWorks();
 });
 
 window.addEventListener('pagehide', () => game.flushPersist());
