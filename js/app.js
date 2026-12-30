@@ -573,9 +573,12 @@ function renderDaily() {
     const item = document.createElement('div');
     item.className = `daily-day-card ${isToday ? 'today' : ''}`;
 
+    const stage = document.createElement('div');
+    stage.className = 'daily-day-stage';
     const c = document.createElement('canvas');
     renderArtworkThumbnail(c, art, prog);
-    item.appendChild(c);
+    stage.appendChild(c);
+    item.appendChild(stage);
 
     const label = document.createElement('span');
     label.className = 'daily-day-num';
