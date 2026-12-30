@@ -1,46 +1,56 @@
 :root {
-  --bg: #FFF6EB;
-  --bg-dot: rgba(180, 120, 80, 0.14);
-  --surface: #FFFDF9;
-  --surface-2: #FDEBD6;
-  --text: #3F2A28;
-  --text-muted: #7D625E;
-  --border: #3F2A28;
-  --border-soft: rgba(63, 42, 40, 0.22);
-  --primary: #FF6B8B;
-  --primary-hover: #E05070;
+  --bg: #FFFFFF;
+  --bg-dot: transparent;
+  --surface: #FFFFFF;
+  --surface-2: #F8FAFC;
+  --text: #1F2937;
+  --text-muted: #6B7280;
+  --border: #EAEFF5;
+  --border-soft: #E2E8F0;
+  --primary: #EC4899;
+  --primary-hover: #DB2777;
   --primary-ink: #FFFFFF;
-  --accent: #FF6B8B;
-  --pill-bg: #FFE066;
-  --pill-ink: #3F2A28;
-  --success: #2EC4B6;
-  --warning: #FFE066;
-  --shadow-sm: 0 3px 0 rgba(63, 42, 40, 0.85);
-  --shadow-md: 0 6px 0 rgba(63, 42, 40, 0.9);
+  --accent: #EC4899;
+  --pill-bg: #FDF2F8;
+  --pill-ink: #EC4899;
+  --success: #10B981;
+  --warning: #F59E0B;
+  --shadow-sm: 0 4px 16px rgba(15, 23, 42, 0.055);
+  --shadow-md: 0 10px 26px rgba(15, 23, 42, 0.09);
   --radius-lg: 22px;
   --radius-md: 16px;
   --radius-sm: 12px;
   --canvas-bg: #FFFFFF;
+  --halo-1: #ECFEFF;
+  --halo-2: #F5F3FF;
+  --halo-3: #FEF3C7;
+  --halo-4: #F0FDF4;
+  --halo-5: #FDF2F8;
 }
 
 body.dark {
-  --bg: #211918;
-  --bg-dot: rgba(255, 210, 175, 0.09);
-  --surface: #2E2322;
-  --surface-2: #3B2D2B;
-  --text: #FFF3E6;
-  --text-muted: #CBB2A0;
-  --border: #F5D5BC;
-  --border-soft: rgba(245, 213, 188, 0.25);
-  --primary: #FF6B8B;
-  --primary-hover: #FF85A1;
-  --primary-ink: #1D1514;
-  --accent: #FF6B8B;
-  --pill-bg: #FF6B8B;
-  --pill-ink: #1D1514;
-  --shadow-sm: 0 3px 0 #0F0B0A;
-  --shadow-md: 0 6px 0 #0F0B0A;
+  --bg: #11131C;
+  --bg-dot: transparent;
+  --surface: #1B1E2B;
+  --surface-2: #242838;
+  --text: #F3F4F6;
+  --text-muted: #9CA3AF;
+  --border: #2A2F42;
+  --border-soft: #32384F;
+  --primary: #EC4899;
+  --primary-hover: #F472B6;
+  --primary-ink: #FFFFFF;
+  --accent: #EC4899;
+  --pill-bg: #331D2D;
+  --pill-ink: #F9A8D4;
+  --shadow-sm: 0 4px 16px rgba(6, 7, 12, 0.36);
+  --shadow-md: 0 10px 28px rgba(6, 7, 12, 0.50);
   --canvas-bg: #FFFFFF;
+  --halo-1: #1A2D36;
+  --halo-2: #26213A;
+  --halo-3: #332B1D;
+  --halo-4: #1B2E26;
+  --halo-5: #341F2D;
 }
 
 * {
@@ -54,8 +64,6 @@ html, body {
   height: 100%;
   font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   background-color: var(--bg);
-  background-image: radial-gradient(var(--bg-dot) 1.5px, transparent 1.5px);
-  background-size: 16px 16px;
   color: var(--text);
   overflow: hidden;
   overscroll-behavior: none;
@@ -554,7 +562,7 @@ canvas,
 .art-thumb-wrap {
   width: 100%;
   aspect-ratio: 1 / 1;
-  background: var(--surface-2);
+  background: transparent;
   border-radius: var(--radius-md);
   display: flex;
   align-items: center;
@@ -563,9 +571,28 @@ canvas,
   position: relative;
 }
 
+.art-thumb-wrap::before {
+  content: '';
+  position: absolute;
+  width: 84%;
+  height: 84%;
+  border-radius: 50%;
+  background: var(--halo-1);
+  z-index: 0;
+}
+
+.art-card:nth-child(5n+2) .art-thumb-wrap::before { background: var(--halo-2); }
+.art-card:nth-child(5n+3) .art-thumb-wrap::before { background: var(--halo-3); }
+.art-card:nth-child(5n+4) .art-thumb-wrap::before { background: var(--halo-4); }
+.art-card:nth-child(5n+5) .art-thumb-wrap::before { background: var(--halo-5); }
+
 .art-thumb-wrap canvas {
   width: 100%;
   height: 100%;
+  padding: 8px;
+  object-fit: contain;
+  position: relative;
+  z-index: 1;
   image-rendering: pixelated;
 }
 
@@ -1868,12 +1895,12 @@ body.dark .cancel-tool-btn {
   }
 }
 
-/* === KAWAII CRAFT POLISH, MUSIC TRACKS & CUSTOM COLOR PALETTE === */
+/* === SOFT PORCELAIN POLISH, MUSIC TRACKS & CUSTOM COLOR PALETTE === */
 .art-card,
 .daily-hero,
 .create-card,
 .modal-card {
-  border: 2px solid var(--border);
+  border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
 }
 
@@ -1881,14 +1908,14 @@ body.dark .cancel-tool-btn {
 .nav-item.active {
   background: var(--pill-bg) !important;
   color: var(--pill-ink) !important;
-  border-color: var(--border) !important;
+  border-color: transparent !important;
 }
 
 .primary-btn {
   background: var(--primary);
   color: var(--primary-ink);
-  border: 2px solid var(--border);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid transparent;
+  box-shadow: 0 4px 14px rgba(236, 72, 153, 0.25);
 }
 .primary-btn:hover {
   background: var(--primary-hover);

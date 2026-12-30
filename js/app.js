@@ -178,39 +178,38 @@ function applyTheme() {
     const props = ['--bg','--bg-dot','--surface','--surface-2','--text','--text-muted','--border','--border-soft','--primary','--primary-hover','--primary-ink','--accent','--pill-bg','--pill-ink'];
     props.forEach((p) => root.style.removeProperty(p));
   } else {
-    const pillH = (h + 40) % 360;
-    const accL = (h >= 42 && h <= 165) ? 49 : 62;
+    const accL = (h >= 42 && h <= 165) ? 45 : 58;
     if (!isDark) {
-      const accInk = (h >= 42 && h <= 85) ? '#2C221E' : '#FFFFFF';
-      root.style.setProperty('--bg', `hsl(${h}, 34%, 95.5%)`);
-      root.style.setProperty('--bg-dot', `hsla(${h}, 32%, 32%, 0.11)`);
-      root.style.setProperty('--surface', '#FFFDF9');
-      root.style.setProperty('--surface-2', `hsl(${h}, 46%, 90.5%)`);
-      root.style.setProperty('--text', `hsl(${h}, 26%, 19%)`);
-      root.style.setProperty('--text-muted', `hsl(${h}, 18%, 43%)`);
-      root.style.setProperty('--border', `hsl(${h}, 26%, 20%)`);
-      root.style.setProperty('--border-soft', `hsla(${h}, 26%, 20%, 0.24)`);
+      const accInk = (h >= 42 && h <= 85) ? '#1F2937' : '#FFFFFF';
+      root.style.setProperty('--bg', '#FFFFFF');
+      root.style.setProperty('--bg-dot', 'transparent');
+      root.style.setProperty('--surface', '#FFFFFF');
+      root.style.setProperty('--surface-2', `hsl(${h}, 28%, 96.5%)`);
+      root.style.setProperty('--text', '#1F2937');
+      root.style.setProperty('--text-muted', '#6B7280');
+      root.style.setProperty('--border', '#EAEFF5');
+      root.style.setProperty('--border-soft', '#E2E8F0');
       root.style.setProperty('--primary', `hsl(${h}, 80%, ${accL}%)`);
-      root.style.setProperty('--primary-hover', `hsl(${h}, 78%, ${Math.max(36, accL - 10)}%)`);
+      root.style.setProperty('--primary-hover', `hsl(${h}, 78%, ${Math.max(36, accL - 8)}%)`);
       root.style.setProperty('--primary-ink', accInk);
       root.style.setProperty('--accent', `hsl(${h}, 80%, ${accL}%)`);
-      root.style.setProperty('--pill-bg', `hsl(${pillH}, 80%, 77%)`);
-      root.style.setProperty('--pill-ink', `hsl(${h}, 26%, 18%)`);
+      root.style.setProperty('--pill-bg', `hsl(${h}, 72%, 94%)`);
+      root.style.setProperty('--pill-ink', `hsl(${h}, 80%, ${accL}%)`);
     } else {
-      root.style.setProperty('--bg', `hsl(${h}, 21%, 11%)`);
-      root.style.setProperty('--bg-dot', `hsla(${h}, 45%, 82%, 0.09)`);
-      root.style.setProperty('--surface', `hsl(${h}, 21%, 16%)`);
-      root.style.setProperty('--surface-2', `hsl(${h}, 27%, 22%)`);
-      root.style.setProperty('--text', '#FFF3E6');
-      root.style.setProperty('--text-muted', `hsl(${h}, 26%, 70%)`);
-      root.style.setProperty('--border', `hsl(${h}, 42%, 87%)`);
-      root.style.setProperty('--border-soft', `hsla(${h}, 42%, 87%, 0.25)`);
+      root.style.setProperty('--bg', `hsl(${h}, 16%, 8.5%)`);
+      root.style.setProperty('--bg-dot', 'transparent');
+      root.style.setProperty('--surface', `hsl(${h}, 16%, 13.5%)`);
+      root.style.setProperty('--surface-2', `hsl(${h}, 18%, 18.5%)`);
+      root.style.setProperty('--text', '#F3F4F6');
+      root.style.setProperty('--text-muted', '#9CA3AF');
+      root.style.setProperty('--border', '#2A2F42');
+      root.style.setProperty('--border-soft', '#32384F');
       root.style.setProperty('--primary', `hsl(${h}, 80%, ${accL}%)`);
-      root.style.setProperty('--primary-hover', `hsl(${h}, 80%, ${Math.min(76, accL + 8)}%)`);
-      root.style.setProperty('--primary-ink', '#1D1514');
+      root.style.setProperty('--primary-hover', `hsl(${h}, 80%, ${Math.min(74, accL + 8)}%)`);
+      root.style.setProperty('--primary-ink', '#FFFFFF');
       root.style.setProperty('--accent', `hsl(${h}, 80%, ${accL}%)`);
-      root.style.setProperty('--pill-bg', `hsl(${h}, 80%, ${accL}%)`);
-      root.style.setProperty('--pill-ink', '#1D1514');
+      root.style.setProperty('--pill-bg', `hsl(${h}, 42%, 22%)`);
+      root.style.setProperty('--pill-ink', `hsl(${h}, 85%, 78%)`);
     }
   }
   const colorLabel = document.getElementById('setting-color-label');
@@ -281,7 +280,8 @@ function renderArtworkThumbnail(canvas, art, progress) {
   const palRgb = art.palette.map((hex) => {
     const rgb = hexToRgb(hex);
     const lum = Math.round(rgb.r * 0.299 + rgb.g * 0.587 + rgb.b * 0.114);
-    const soft = Math.round(70 + (lum / 255) * 165);
+    // Darker, clearer grayscale (122..208) for Library & Daily thumbnails (coloring canvas stays pale)
+    const soft = Math.max(122, Math.min(208, Math.round(122 + (lum / 255) * 86)));
     return { r: rgb.r, g: rgb.g, b: rgb.b, gray: soft };
   });
 
@@ -295,10 +295,10 @@ function renderArtworkThumbnail(canvas, art, progress) {
     for (let c = 0; c < cols; c++) {
       const idx = gridRow[c];
       if (idx === -1) {
-        data[ptr++] = 255;
-        data[ptr++] = 255;
-        data[ptr++] = 255;
-        data[ptr++] = 255;
+        data[ptr++] = 0;
+        data[ptr++] = 0;
+        data[ptr++] = 0;
+        data[ptr++] = 0;
       } else {
         const entry = palRgb[idx] || { r: 200, g: 200, b: 200, gray: 180 };
         if (isDone || (showPartial && filledRow?.[c])) {
